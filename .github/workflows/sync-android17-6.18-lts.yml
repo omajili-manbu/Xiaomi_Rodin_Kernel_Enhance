@@ -14,7 +14,7 @@ name: sync-android17-6.18-lts
 # a copy on another branch has no effect on the scheduled run.
 #
 # Cron runs weekly (Monday) and sits 20min after sync-sukisu-618 (03:10 UTC+8,
-# still daily). Both workflows push to bsp-rodin-c-rebase and share the
+# also weekly). Both workflows push to bsp-rodin-c-rebase and share the
 # concurrency group kernel-bsp-rodin-c-rebase, so delayed schedules can never
 # race their pushes (6.6-line kernel-<branch> pattern).
 

@@ -17,7 +17,7 @@ name: sync-sukisu
 
 on:
   schedule:
-    - cron: '50 18 * * *'   # daily 02:50 UTC+8, after sync-android15-6.6-lts
+    - cron: '50 18 * * 0'   # weekly Mon 02:50 UTC+8 (= Sun 18:50 UTC), after sync-android15-6.6-lts (weekly Mon 02:30)
   workflow_dispatch:
     inputs:
       tag:

@@ -10,7 +10,7 @@ name: sync-sukisu-618
 
 on:
   schedule:
-    - cron: '10 19 * * *'   # 03:10 UTC+8 daily，错开 6.6 线的 02:50
+    - cron: '10 19 * * 0'   # weekly Mon 03:10 UTC+8 (= Sun 19:10 UTC)，错开 6.6 线的 02:50（同为每周一）
   workflow_dispatch:
     inputs:
       tag:
