@@ -181,12 +181,13 @@ REPO_NAME   := SukiSU-Nova
 REPO_BRANCH := main
 
 VERSION_BASE    := 30000
-VERSION_OFFSET  := 4001
+VERSION_OFFSET  := 996
 
-# Vendored as an in-tree copy of SukiSU-Ultra v3.0.0 @ c60f21b9
-# (release tag v3.0.0, bare rev-list count 4001, formula value 30000).
+# Vendored as an in-tree copy of SukiSU-Nova v3.0.0 @ c60f21b9
+# (formula aligned to upstream 5a84fe4d re-uploaded v3.0.0 release assets:
+# count 4004, formula value 35000).
 # The manager asset name carries the formula value
-# VERSION_BASE + count - VERSION_OFFSET; pair against the formula, not the count.
+# VERSION_BASE + count + VERSION_OFFSET; pair against the formula, not the count.
 # Do NOT restore the $(shell git/curl) probes below: inside the kernel git
 # repository they would report the kernel tree identity and hit the network
 # on every build. The sync workflow re-pins this block on every landing.
@@ -198,7 +199,7 @@ KSU_SRC := $(if $(wildcard $(KSU_SRC)/../.git),$(KSU_SRC),$(MDIR))
 
 git_short_sha    = c60f21b9
 git_branch       = main
-git_commit_count = 4001
+git_commit_count = 4004
 git_latest_tag   = 3.0.0
 
 # vendored in-tree: no git query, no network query at build time
@@ -207,7 +208,7 @@ GITHUB_API_BASE  := https://api.github.com/repos/$(REPO_OWNER)/$(REPO_NAME)
 KSU_GITHUB_VER   := 3.0.0
 GITHUB_COMMITS   :=
 LOCAL_COUNT     := $(if $(GITHUB_COMMITS),$(GITHUB_COMMITS),$(git_commit_count))
-KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) - $(VERSION_OFFSET)),$(VERSION_BASE))
+KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) + $(VERSION_OFFSET)),$(VERSION_BASE))
 VERSION_TAG     := $(or $(KSU_GITHUB_VER),$(git_latest_tag),3.0.0)
 KSU_VERSION_FULL := $(if $(call git_short_sha),v$(VERSION_TAG)-$(call git_short_sha)@$(call git_branch),v$(VERSION_TAG)-$(REPO_NAME)-unknown@unknown)
 $(info -- $(REPO_NAME) version: $(KSU_VERSION) [$(KSU_VERSION_FULL)])
