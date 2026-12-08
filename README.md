@@ -2,7 +2,7 @@
 
 [![Kernel](https://img.shields.io/badge/kernel-6.6.x_LTS-blue)](https://kernel.org)
 [![Base](https://img.shields.io/badge/base-MiCode%20bsp--rodin--v--oss-orange)](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/bsp-rodin-v-oss)
-[![Root](https://img.shields.io/badge/Root-SukiSU--Ultra-green)](https://github.com/SukiSU-Ultra/SukiSU-Ultra)
+[![Root](https://img.shields.io/badge/Root-SukiSU--Nova-green)](https://github.com/SukiSU-Nova/SukiSU-Nova)
 [![SuSFS](https://img.shields.io/badge/Hiding-SuSFS-green)](https://gitlab.com/simonpunk/susfs4ksu)
 [![License](https://img.shields.io/badge/license-GPL--2.0-lightgrey)](LICENSES)
 
@@ -13,7 +13,7 @@
 
 ### Root 与隐藏 / Root & Hiding
 
-- 内置 **SukiSU-Ultra**（`drivers/kernelsu`），由 CI 自动追踪并合并上游 stable release tag（见下方「自动化」）<br>**SukiSU-Ultra** built in (`drivers/kernelsu`), auto-tracked and merged from upstream stable release tags by CI (see "Automation" below)
+- 内置 **SukiSU-Nova**（`drivers/kernelsu`），由 CI 自动追踪并合并上游 stable release tag（见下方「自动化」）<br>**SukiSU-Nova** built in (`drivers/kernelsu`), auto-tracked and merged from upstream stable release tags by CI (see "Automation" below)
 - 内置 **SuSFS**，集成自 [`omajili-manbu/susfs4ksu`（`gki-android15-6.6-mod`）](https://github.com/omajili-manbu/susfs4ksu/tree/gki-android15-6.6-mod)<br>**SuSFS** built in, integrated from [`omajili-manbu/susfs4ksu` (`gki-android15-6.6-mod`)](https://github.com/omajili-manbu/susfs4ksu/tree/gki-android15-6.6-mod)
 - 具备对应用隐藏可疑 SELinux 上下文/规则的能力，绑定在 SuSFS AVC 日志欺骗开关<br>Able to hide suspicious SELinux contexts/rules from apps, tied to the SuSFS AVC log spoofing switch
 
@@ -40,26 +40,25 @@
 
 ## 自动化 / Automation
 
-- 每周一自动合并 AOSP `android15-6.6-lts` 上游到两条 6.6 BSP 分支（矩阵覆盖 `bsp-rodin-v-upstream` 与 `bsp-rodin-v-upstream-noroot`），有冲突自动中止并开 issue<br>Weekly merge of the AOSP `android15-6.6-lts` upstream into the two 6.6 BSP branches (matrix over `bsp-rodin-v-upstream` and `bsp-rodin-v-upstream-noroot`); on conflict the merge is aborted and a tracking issue is opened automatically
-- 每周一合并 AOSP `android17-6.18-lts` 上游到 `bsp-rodin-c-rebase`，干净合并后自动触发 CI Image 构建检查<br>Weekly merge of the AOSP `android17-6.18-lts` upstream into `bsp-rodin-c-rebase`; a clean merge triggers a CI Image build check automatically
-- 每周一追踪 [SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra) 的 stable release tag 并自动落地到 `drivers/kernelsu`（6.6 与 6.18 两条线各自独立同步），失败即中止并开 issue<br>Weekly tracking of [SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra) stable release tags, auto-landed into `drivers/kernelsu` (the 6.6 and 6.18 lines sync independently); failures abort the push and open an issue
-- 以上均保留手动触发入口（GitHub Actions 页面 workflow_dispatch），随时可补跑<br>All of the above keep a manual trigger (workflow_dispatch on the GitHub Actions page) for on-demand runs
+- 每周一自动合并 AOSP `android15-6.6-lts` 上游到两条 6.6 BSP 分支（矩阵覆盖 `bsp-rodin-v-upstream` 与 `bsp-rodin-v-upstream-noroot`）<br>Weekly merge of the AOSP `android15-6.6-lts` upstream into the two 6.6 BSP branches (matrix over `bsp-rodin-v-upstream` and `bsp-rodin-v-upstream-noroot`)
+- 每周一合并 AOSP `android17-6.18-lts` 上游到 `bsp-rodin-c-rebase`<br>Weekly merge of the AOSP `android17-6.18-lts` upstream into `bsp-rodin-c-rebase`
+- 每周一追踪 [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) 的 stable release tag 并自动落地到 `drivers/kernelsu`（6.6 与 6.18 两条线各自独立同步）<br>Weekly tracking of [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) stable release tags, auto-landed into `drivers/kernelsu` (the 6.6 and 6.18 lines sync independently)
 
 ## 支持设备 / Supported Devices
 
 | 设备 / Device | 代号 / Codename | 系统 / OS |
 |---|---|---|
-| Redmi Turbo 4 | rodin | HyperOS 3（Android 16） |
-| POCO X7 Pro | rodin | HyperOS 3（Android 16） |
+| Redmi Turbo 4 | rodin | HyperOS 3/4（Android 16/17） |
+| POCO X7 Pro | rodin | HyperOS 3/4（Android 16/17） |
 
 > **说明：** 未在 POCO 实机上测试过，但大概率可用——小米在 POCO 与 Redmi 机型上使用同一套内核源码。遇到问题欢迎带日志开 issue，我会尝试修复。
 > <br>**Note:** Untested on POCO hardware, but it should work — Xiaomi ships the same kernel source for the POCO and Redmi variants. If you run into any issues, feel free to open an issue with logs attached, and I'll try to fix it.
 
 ## 分支 / Branches
 
-- [`bsp-rodin-v-upstream`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-v-upstream) — 本分支，主构建分支：小米官方 rodin 源码加反向移植与增强（内置 SukiSU-Ultra 与 SuSFS），Releases 由此创建<br>this branch, the main build branch: Xiaomi's official rodin source with additional backports and enhancements (SukiSU-Ultra and SuSFS built in); prebuilt images are built from it
-- [`bsp-rodin-v-upstream-noroot`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-v-upstream-noroot) — 本分支的无 Root 变体：移除 SukiSU-Ultra 与 SuSFS、恢复上游语义，构建产物仅提供 AnyKernel3 可刷包<br>the no-root variant of this branch: SukiSU-Ultra and SuSFS removed and upstream semantics restored; builds ship the AnyKernel3 flashable zip only
-- [`bsp-rodin-c-rebase`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-c-rebase) — 6.18 内核基线重建（进行中，详见该分支 README）<br>6.18 kernel baseline rebuild (in progress; see its own README)
+- [`bsp-rodin-v-upstream`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-v-upstream) — 本分支，主构建分支：小米官方 rodin 源码加反向移植与增强（内置 SukiSU-Nova 与 SuSFS），Releases 由此创建<br>this branch, the main build branch: Xiaomi's official rodin source with additional backports and enhancements (SukiSU-Nova and SuSFS built in); prebuilt images are built from it
+- [`bsp-rodin-v-upstream-noroot`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-v-upstream-noroot) — 本分支的无 Root 变体：移除 SukiSU 与 SuSFS、恢复上游语义，构建产物仅提供 AnyKernel3 可刷包<br>the no-root variant of this branch: SukiSU and SuSFS removed and upstream semantics restored; builds ship the AnyKernel3 flashable zip only
+- [`bsp-rodin-c-rebase`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-c-rebase) — 6.18 内核基线重建（测试阶段，详见该分支 README）<br>6.18 kernel baseline rebuild (testing; see its own README)
 - [`bsp-rodin-c-port`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/bsp-rodin-c-port) — 在 6.18 内核上兼容 6.6 vendor 模块的实验分支（已冻结）<br>running 6.6 vendor modules on the 6.18 kernel (frozen)
 - [`c-rebase-16k`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/c-rebase-16k) — 6.18 树的 16K 页尺寸实验分支（已冻结）<br>16K page size experiment on the 6.18 tree (frozen)
 - [`rodin-device-special`](https://github.com/omajili-manbu/Xiaomi_Rodin_Kernel_Enhance/tree/rodin-device-special) — rodin 设备定制文件<br>rodin device customization files
@@ -68,7 +67,7 @@
 
 ## 计划 / Roadmap
 
-- 适配 HyperOS 4<br>HyperOS 4 support is planned
+- 适配 HyperOS 5<br>HyperOS 5 support is planned
 
 ## 下载与支持 / Downloads & Support
 
@@ -81,7 +80,7 @@
 ## 致谢 / Acknowledgements
 
 - [MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) — rodin 官方内核源码（`bsp-rodin-v-oss`）<br>official rodin kernel source (`bsp-rodin-v-oss`)
-- [SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra) / [KernelSU](https://github.com/tiann/KernelSU) — Root 方案<br>root solution
+- [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) / [KernelSU](https://github.com/tiann/KernelSU) — Root 方案<br>root solution
 - [SuSFS](https://gitlab.com/simonpunk/susfs4ksu) — Root 隐藏<br>root hiding
 - [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) — 防格机<br>brick protection
 - [Linux-Patches](https://gitlab.com/xanmod/linux-patches) — BBRv3 补丁<br>BBRv3 patches
