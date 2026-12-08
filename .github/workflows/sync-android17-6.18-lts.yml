@@ -11,16 +11,16 @@ name: sync-android17-6.18-lts
 # GitHub only evaluates `on.schedule` for workflow files that exist on the
 # DEFAULT branch (bsp-rodin-v-upstream), and `workflow_dispatch` is only
 # offered once the file exists there. Keep this file on the default branch;
-# a copy on another branch has no effect on the daily run.
+# a copy on another branch has no effect on the scheduled run.
 #
-# Cron sits 20min after sync-sukisu-618 (03:10 UTC+8). Both workflows push to
-# bsp-rodin-c-rebase and share the concurrency group kernel-bsp-rodin-c-rebase,
-# so delayed schedules can never race their pushes (6.6-line kernel-<branch>
-# pattern).
+# Cron runs weekly (Monday) and sits 20min after sync-sukisu-618 (03:10 UTC+8,
+# still daily). Both workflows push to bsp-rodin-c-rebase and share the
+# concurrency group kernel-bsp-rodin-c-rebase, so delayed schedules can never
+# race their pushes (6.6-line kernel-<branch> pattern).
 
 on:
   schedule:
-    - cron: '30 19 * * *'   # daily 03:30 UTC+8, after sync-sukisu-618 (03:10)
+    - cron: '30 19 * * 0'   # weekly Mon 03:30 UTC+8 (= Sun 19:30 UTC), after sync-sukisu-618 (03:10)
   workflow_dispatch:
 
 permissions:

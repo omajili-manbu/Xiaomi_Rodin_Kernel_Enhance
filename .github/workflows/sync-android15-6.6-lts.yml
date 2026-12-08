@@ -10,11 +10,11 @@ name: sync-android15-6.6-lts
 # GitHub only evaluates `on.schedule` for workflow files that exist on the
 # DEFAULT branch (currently bsp-rodin-v-upstream), and `workflow_dispatch` is
 # only offered once the file exists there. Keep this file on the default
-# branch; the copy on another branch has no effect on the daily run.
+# branch; the copy on another branch has no effect on the scheduled run.
 
 on:
   schedule:
-    - cron: '30 18 * * *'   # daily 02:30 UTC+8
+    - cron: '30 18 * * 0'   # weekly Mon 02:30 UTC+8 (= Sun 18:30 UTC)
   workflow_dispatch:
 
 permissions:
