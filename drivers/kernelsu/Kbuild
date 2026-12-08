@@ -136,11 +136,12 @@ REPO_NAME   := SukiSU-Nova
 REPO_BRANCH := main
 
 VERSION_BASE    := 30000
-VERSION_OFFSET  := 4001
+VERSION_OFFSET  := 996
 
-# Vendored as an in-tree copy of SukiSU-Ultra v3.0.0 @ c60f21b9 (release tag v3.0.0, rev-list count 4001; asset-name value 30000).
-# count = rev-list count of the release tag; the manager asset name carries the
-# formula value VERSION_BASE + count - VERSION_OFFSET (= 30000),
+# Vendored as an in-tree copy of SukiSU-Nova v3.0.0 @ c60f21b9 (formula aligned
+# to upstream 5a84fe4d re-uploaded v3.0.0 release assets: rev-list count 4004,
+# asset-name value 35000).
+# The manager asset name carries VERSION_BASE + count + VERSION_OFFSET (= 35000),
 # never the bare count - pair against the formula, not the count line.
 # Do NOT restore the $(shell git/curl) probes below: this directory
 # lives inside the kernel git repository, so they would report the
@@ -154,8 +155,8 @@ KSU_SRC := $(if $(wildcard $(KSU_SRC)/../.git),$(KSU_SRC),$(MDIR))
 
 git_short_sha    = c60f21b9
 git_branch       = main
-git_commit_count = 4001
-git_latest_tag   = $(shell cd $(KSU_SRC) && $(GIT_BIN) describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
+git_commit_count = 4004
+git_latest_tag   = 3.0.0
 
 # vendored in-tree: no shallow fetch, no git query, no network query
 
@@ -163,7 +164,7 @@ GITHUB_API_BASE  := https://api.github.com/repos/$(REPO_OWNER)/$(REPO_NAME)
 KSU_GITHUB_VER   := 3.0.0
 GITHUB_COMMITS   :=
 LOCAL_COUNT     := $(if $(GITHUB_COMMITS),$(GITHUB_COMMITS),$(git_commit_count))
-KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) - $(VERSION_OFFSET)),$(VERSION_BASE))
+KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) + $(VERSION_OFFSET)),$(VERSION_BASE))
 VERSION_TAG     := $(or $(KSU_GITHUB_VER),$(git_latest_tag),3.0.0)
 KSU_VERSION_FULL := $(if $(call git_short_sha),v$(VERSION_TAG)-$(call git_short_sha)@$(call git_branch),v$(VERSION_TAG)-$(REPO_NAME)-unknown@unknown)
 $(info -- $(REPO_NAME) version: $(KSU_VERSION) [$(KSU_VERSION_FULL)])
