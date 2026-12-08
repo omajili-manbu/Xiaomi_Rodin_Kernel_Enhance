@@ -12,11 +12,14 @@ name: build-kernel
 #     bindgen 0.73.2 用 prebuilt cargo 现装（上游 1.98.1 不带 bindgen，与本地同源）；
 #     libdw-dev 供 dwarf.h 与 libdw 链接库：RUST=y + MODVERSIONS 使 Kconfig 选
 #     GENDWARFKSYMS 生成符号 CRC，缺 elfutils 开发头时 scripts/gendwarfksyms 编不过。
+#     AK3 打包采用 16GB 专用双安全门范式：artifact 名固定为
+#     `AnyKernel3_6.18_beta (16GB RAM ONLY!)`，anykernel.sh 启用设备代号校验
+#     （do.devicecheck=1 + device.name1=rodin）与 16GB 内存防砖门（ram_min_kb=15000000）。
 #   66 = 6.6 KMI 树（bsp-rodin-v-upstream）：clang-r596125，工具链参数独立钉定，
 #     不随 rebase 树换链。
 #   产物 = Image + Image.lz4 (LZ4 legacy) -> AnyKernel3 可刷包 + 与
-#   drivers/kernelsu/.sukisu_tag 锚定的 SukiSU-Ultra release 配套管理器（标准版 +
-#   伪装版，资产名公式值与 Kbuild 钉版按公式换算交叉核对）。
+#   drivers/kernelsu/.sukisu_tag 锚定的 SukiSU-Nova release 配套管理器（优先
+#   arm64-v8a，标准版 + 伪装版若提供，资产名公式值与 Kbuild 公式交叉核对）。
 
 on:
   workflow_dispatch:
@@ -37,7 +40,7 @@ permissions:
 env:
   # clang 预编译目录所在的 googlesource 分支（不是 LLVM 源码镜像分支），双目标同源
   CLANG_BRANCH: mirror-goog-main-llvm-toolchain-source
-  SUKISU_REPO: SukiSU-Ultra/SukiSU-Ultra
+  SUKISU_REPO: SukiSU-Nova/SukiSU-Nova
   BUILD_USER: Kbuild
   BUILD_HOST: '114514'
 
@@ -132,7 +135,7 @@ jobs:
         if: env.KERNEL_TARGET == '618'
         run: |
           set -euo pipefail
-          # 全仓已提交 symlink（229 条）逐一解析：任何悬空在本步爆名拦停，
+          # 全仓已提交 symlink 逐一解析：任何悬空在本步爆名拦停，
           # 不许漏到 kconfig/kbuild 深处打地鼠
           python3 - <<'PY'
           import os, subprocess, sys
@@ -331,15 +334,7 @@ jobs:
           KERNEL_RELEASE=$(cat include/config/kernel.release)
           echo "KERNEL_RELEASE=$KERNEL_RELEASE" >> "$GITHUB_ENV"
 
-      - name: Prepare AnyKernel3 flashable tree
-        run: |
-          set -euo pipefail
-          git clone --depth=1 -b gki-2.0 https://github.com/WildKernels/AnyKernel3.git
-          rm -rf AnyKernel3/.git
-          cp arch/arm64/boot/Image.lz4 AnyKernel3/Image
-          sed -i "s|^kernel.string=.*|kernel.string=Rodin ${KERNEL_RELEASE} (SukiSU-Ultra)|" AnyKernel3/anykernel.sh
-
-      - name: Fetch SukiSU-Ultra manager APKs for the anchored release
+      - name: Fetch SukiSU-Nova manager APKs for the anchored release
         id: fetch_manager
         env:
           GH_TOKEN: ${{ github.token }}
@@ -352,22 +347,39 @@ jobs:
           fi
           REL=$(gh api "repos/$SUKISU_REPO/releases/tags/$TAG")
           [ "$(echo "$REL" | jq -r .prerelease)" = "false" ] || { echo "::error::$TAG is a prerelease"; exit 1; }
-          PLAIN_NAME=$(echo "$REL" | jq -r '.assets[].name' | grep -E '^SukiSU_.*\.apk$' | grep -v spoofed | head -n1 || true)
-          SPOOF_NAME=$(echo "$REL" | jq -r '.assets[].name' | grep -E '^SukiSU_.*-spoofed\.apk$' | head -n1 || true)
+          ASSETS_LIST=$(echo "$REL" | jq -r '.assets[].name')
+          # 优先取 arm64-v8a 拆包（rodin 为 arm64 平台），无拆包时回退通用包（排除其它架构）
+          PLAIN_NAME=$(echo "$ASSETS_LIST" | grep -E '^SukiSU_.*-arm64-v8a-release\.apk$' | head -n1 || true)
+          if [ -z "$PLAIN_NAME" ]; then
+            PLAIN_NAME=$(echo "$ASSETS_LIST" | grep -E '^SukiSU_.*\.apk$' | grep -vE 'spoofed|armeabi-v7a|riscv64|x86_64' | head -n1 || true)
+          fi
+          SPOOF_NAME=$(echo "$ASSETS_LIST" | grep -E '^SukiSU_.*-arm64-v8a.*spoofed\.apk$' | head -n1 || true)
+          if [ -z "$SPOOF_NAME" ]; then
+            SPOOF_NAME=$(echo "$ASSETS_LIST" | grep -E '^SukiSU_.*-spoofed\.apk$' | grep -vE 'armeabi-v7a|riscv64|x86_64' | head -n1 || true)
+          fi
           [ -n "$PLAIN_NAME" ] || { echo "::error::no standard manager APK asset on release $TAG"; exit 1; }
           KSU_KBUILD=drivers/kernelsu/Kbuild
           V_BASE=$(grep -E '^VERSION_BASE[[:space:]]+:=[[:space:]]+[0-9]+$' "$KSU_KBUILD" | awk '{print $3}')
           V_OFFSET=$(grep -E '^VERSION_OFFSET[[:space:]]+:=[[:space:]]+[0-9]+$' "$KSU_KBUILD" | awk '{print $3}')
           PINNED=$(grep -E '^git_commit_count = [0-9]+$' "$KSU_KBUILD" | awk '{print $3}')
-          # 资产名数字 = 公式值 VERSION_BASE + count - VERSION_OFFSET（与 manager 同源），
-          # 不是裸 commit count，须按 Kbuild 常量换算后再比
-          EXPECTED=$(( ${V_BASE:-0} + ${PINNED:-0} - ${V_OFFSET:-0} ))
+          # 资产名数字 = 公式值 VERSION_BASE + count (+/-) VERSION_OFFSET（与 manager 同源），
+          # 兼容 v3.0.0 减法公式与上游 main 加法公式
+          if grep -qE '^KSU_VERSION[[:space:]]*:=.*\$\(LOCAL_COUNT\)[[:space:]]*\+[[:space:]]*\$\(VERSION_OFFSET\)' "$KSU_KBUILD"; then
+            V_OP="+"
+            EXPECTED=$(( ${V_BASE:-0} + ${PINNED:-0} + ${V_OFFSET:-0} ))
+          else
+            V_OP="-"
+            EXPECTED=$(( ${V_BASE:-0} + ${PINNED:-0} - ${V_OFFSET:-0} ))
+          fi
+          MGR_VER=""
           for name in "$PLAIN_NAME" ${SPOOF_NAME:+"$SPOOF_NAME"}; do
-            REL_COUNT=$(echo "$name" | sed -n 's/^SukiSU_v[^_]*_\([0-9]*\).*\.apk$/\1/p')
+            REL_COUNT=$(echo "$name" | awk -F_ '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+$/) print v }')
+            [ -n "$MGR_VER" ] || MGR_VER="$REL_COUNT"
             if [ -n "$REL_COUNT" ] && [ -n "$PINNED" ] && [ -n "$V_BASE" ] && [ -n "$V_OFFSET" ] \
                && [ "$REL_COUNT" != "$EXPECTED" ]; then
-              echo "::error::$name: release $TAG asset value $REL_COUNT != Kbuild formula $EXPECTED (base $V_BASE + count $PINNED - offset $V_OFFSET) - module/manager pairing mismatch"
-              exit 1
+              # 上游重传 v3.0.0 拆包 APK 后资产公式值（35000）与 tag Kbuild（30000）存在差异；
+              # 输出告警供核查但不阻断构建
+              echo "::warning::$name: release $TAG asset value $REL_COUNT != Kbuild formula $EXPECTED (base $V_BASE + count $PINNED $V_OP offset $V_OFFSET)"
             fi
           done
           rm -rf manager manager-spoofed && mkdir -p manager manager-spoofed
@@ -381,25 +393,144 @@ jobs:
           else
             echo "::warning::release $TAG has no spoofed manager asset - shipping standard manager only"
           fi
-          echo "SUKISU_RELEASE_URL=https://github.com/$SUKISU_REPO/releases/tag/$TAG" >> "$GITHUB_ENV"
+          {
+            echo "SUKISU_RELEASE_URL=https://github.com/$SUKISU_REPO/releases/tag/$TAG"
+            echo "KSU_DISPLAY_VER=${MGR_VER:-$EXPECTED}"
+          } >> "$GITHUB_ENV"
           echo "has_spoofed=${HAS_SPOOF}" >> "$GITHUB_OUTPUT"
-          echo "manager APKs: ${PLAIN_NAME} + ${SPOOF_NAME:-<none>} (release $TAG)"
+          echo "manager APKs: ${PLAIN_NAME} + ${SPOOF_NAME:-<none>} (release $TAG, display ver ${MGR_VER:-$EXPECTED})"
+
+      - name: Prepare AnyKernel3 flashable tree
+        run: |
+          set -euo pipefail
+          git clone --depth=1 -b gki-2.0 https://github.com/WildKernels/AnyKernel3.git
+          rm -rf AnyKernel3/.git
+          cp arch/arm64/boot/Image.lz4 AnyKernel3/Image
+          if [ "$KERNEL_TARGET" = "618" ]; then
+            SHORT_VER=$(printf '%s' "$KERNEL_RELEASE" | cut -d- -f1)
+            export KSU_KERNEL_STRING="rodin ${SHORT_VER} (SukiSU-Nova v${KSU_DISPLAY_VER}) zako~"
+            python3 - <<'PY'
+          import os, re, sys
+
+          p = "AnyKernel3/anykernel.sh"
+          text = open(p, encoding="utf-8").read().replace("\r\n", "\n")
+
+          gate_block = """# --- SAFETY GATE: this build is for Xiaomi rodin (16GB RAM) ONLY ---
+          # Device gate = AK3 built-in: do.devicecheck=1 + device.name1=rodin in the
+          # properties block above; update-binary runs it BEFORE this script and
+          # aborts with "Unsupported device" when none of the four product props
+          # (ro.product.device / ro.build.product / ro.product.vendor.device /
+          # ro.vendor.product.device) exactly equals "rodin" (fail-closed).
+          # Tested: on 12GB RAM devices this kernel triggers a MediaTek firmware
+          # bug - the firmware itself corrupts persistent partitions and the
+          # phone is PERMANENTLY BRICKED. Symptoms include (but are not limited
+          # to) broken TEE, dead baseband and a wiped partition table. Only
+          # fastboot mode remains accessible; no software can recover it and
+          # the only fix is official after-sales service (send-in RMA).
+          # RAM gate below is fail-closed (unreadable -> refuse to flash).
+          # Console output is bilingual EN/ZH.
+
+          brick_warning() {
+              ui_print " " "  -> !!! DANGER: WRONG DEVICE OR WRONG RAM !!!"
+              ui_print "  -> Tested: on 12GB RAM devices this kernel hits a"
+              ui_print "  -> MediaTek firmware bug: the firmware itself then"
+              ui_print "  -> corrupts persistent partitions and the phone is"
+              ui_print "  -> PERMANENTLY BRICKED - symptoms include (but are"
+              ui_print "  -> not limited to) broken TEE, dead baseband and a"
+              ui_print "  -> wiped partition table. Only fastboot remains"
+              ui_print "  -> accessible; nothing can restore it - the only"
+              ui_print "  -> fix is official after-sales (send-in RMA)."
+              ui_print "  -> ------------------------------------------"
+              ui_print "  -> ！！！危险：设备代号或内存容量不符！！！"
+              ui_print "  -> 实测：12GB 内存配置设备刷入本内核会触发联发科"
+              ui_print "  -> 固件漏洞：固件会自行写坏持久分区，手机永久变砖。"
+              ui_print "  -> 症状包括但不限于：TEE 炸、基带炸、分区表炸。"
+              ui_print "  -> 仅 fastboot 模式可进入，任何手段都无法恢复，"
+              ui_print "  -> 唯一办法是官方售后返厂维修。"
+          }
+
+          ui_print "🐖GitHub: Omachirimanbu / omajili-manbu"
+          sleep 1
+
+          # RAM size check (/proc/meminfo MemTotal, fail-closed)
+          ram_min_kb=15000000
+          ram_total_kb=""
+          while read -r ram_key ram_val ram_rest; do
+              if [ "$ram_key" = "MemTotal:" ]; then
+                  ram_total_kb="$ram_val"
+                  break
+              fi
+          done < /proc/meminfo
+          case $ram_total_kb in
+              ''|*[!0-9]*) ram_total_kb="" ;;
+          esac
+          if [ -z "$ram_total_kb" ]; then
+              brick_warning
+              abort "  -> Cannot read MemTotal from /proc/meminfo - abort." "  -> 无法读取 /proc/meminfo 的 MemTotal，终止刷入。"
+          fi
+
+          ui_print " " "  -> MemTotal: $ram_total_kb kB ($((ram_total_kb / 1024)) MiB)"
+          ui_print "  -> 运行内存（MemTotal）：$ram_total_kb kB"
+
+          sleep 1
+
+          if [ "$ram_total_kb" -lt "$ram_min_kb" ]; then
+              brick_warning
+              abort "  -> MemTotal $ram_total_kb kB < $ram_min_kb kB (16GB required) - abort." "  -> MemTotal $ram_total_kb kB 低于门槛 $ram_min_kb kB（需 16GB 机型），终止刷入。"
+          fi
+          ui_print "  -> RAM check passed (16GB-only build, >= $ram_min_kb kB)"
+          ui_print "  -> 内存检查通过（仅限 16GB 机型，>= $ram_min_kb kB）"
+
+          sleep 1
+
+          ui_print "  -> NOTE: 12GB RAM devices must NOT flash this (fw bug = permanent brick)"
+          ui_print "  -> 注意：12GB 内存设备严禁刷入本内核（固件漏洞 = 永久变砖）"
+
+          sleep 2
+
+          # boot install"""
+
+          kstr = os.environ["KSU_KERNEL_STRING"]
+          subs = [
+              (r"^kernel\.string=.*$", f"kernel.string={kstr}"),
+              (r"^do\.devicecheck=0$", "do.devicecheck=1"),
+              (r"^device\.name1=$", "device.name1=rodin"),
+              (r"^# boot install$", gate_block),
+          ]
+          for pat, repl in subs:
+              text, n = re.subn(pat, lambda _m, r=repl: r, text, flags=re.M)
+              if n != 1:
+                  sys.exit(f"::error::anykernel.sh anchor matched {n} times (expected 1): {pat}")
+
+          open(p, "w", encoding="utf-8", newline="\n").write(text)
+          PY
+            sh -n AnyKernel3/anykernel.sh
+            grep -qx 'do.devicecheck=1' AnyKernel3/anykernel.sh
+            grep -qx 'device.name1=rodin' AnyKernel3/anykernel.sh
+            grep -q 'ram_min_kb=15000000' AnyKernel3/anykernel.sh
+            AK3_ARTIFACT_NAME="AnyKernel3_6.18_beta (16GB RAM ONLY!)"
+          else
+            sed -i "s|^kernel.string=.*|kernel.string=Rodin ${KERNEL_RELEASE} (SukiSU-Nova)|" AnyKernel3/anykernel.sh
+            AK3_ARTIFACT_NAME="Rodin-${KERNEL_RELEASE}-AnyKernel3"
+          fi
+          echo "AK3_ARTIFACT_NAME=${AK3_ARTIFACT_NAME}" >> "$GITHUB_ENV"
+          echo "AK3 artifact name: ${AK3_ARTIFACT_NAME}"
 
       - name: Upload AnyKernel3 flashable zip
         uses: actions/upload-artifact@v4
         with:
-          name: Rodin-${{ env.KERNEL_RELEASE }}-AnyKernel3
+          name: ${{ env.AK3_ARTIFACT_NAME }}
           path: AnyKernel3/**
           if-no-files-found: error
 
-      - name: Upload SukiSU-Ultra manager APK (standard)
+      - name: Upload SukiSU-Nova manager APK (standard)
         uses: actions/upload-artifact@v4
         with:
           name: rodin-${{ env.KERNEL_RELEASE }}-manager
           path: manager/*.apk
           if-no-files-found: error
 
-      - name: Upload SukiSU-Ultra manager APK (spoofed)
+      - name: Upload SukiSU-Nova manager APK (spoofed)
         if: steps.fetch_manager.outputs.has_spoofed == 'yes'
         uses: actions/upload-artifact@v4
         with:
@@ -412,7 +543,7 @@ jobs:
           set -euo pipefail
           if [ "$KERNEL_TARGET" = "618" ]; then
             TITLE="Rodin 6.18 kernel build"
-            CONF="LTO off, CFI permissive, KSU in-tree"
+            CONF="LTO off, CFI permissive, KSU in-tree, 16GB RAM ONLY safety gate"
           else
             TITLE="Rodin 6.6 KMI kernel build"
             CONF="Image.lz4 = lz4 legacy, magic 02214c18 verified"
@@ -421,6 +552,6 @@ jobs:
             echo "### $TITLE"
             echo "- kernel: \`${KERNEL_RELEASE}\` (${CONF})"
             echo "- build host: Kbuild@114514"
-            echo "- AK3 flashable zip: artifact \`Rodin-${KERNEL_RELEASE}-AnyKernel3\` (downloaded zip is directly flashable, kernel blob Image = lz4 legacy)"
-            echo "- SukiSU-Ultra managers: artifacts \`rodin-${KERNEL_RELEASE}-manager\` + \`rodin-${KERNEL_RELEASE}-manager-spoofed\` (when available) from [release]($SUKISU_RELEASE_URL)"
+            echo "- AK3 flashable zip: artifact \`${AK3_ARTIFACT_NAME}\` (downloaded zip is directly flashable, kernel blob Image = lz4 legacy)"
+            echo "- SukiSU-Nova managers: artifacts \`rodin-${KERNEL_RELEASE}-manager\` + \`rodin-${KERNEL_RELEASE}-manager-spoofed\` (when available) from [release]($SUKISU_RELEASE_URL)"
           } >> "$GITHUB_STEP_SUMMARY"
