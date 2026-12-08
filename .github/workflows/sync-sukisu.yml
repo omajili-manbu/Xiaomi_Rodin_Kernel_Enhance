@@ -1,13 +1,12 @@
 name: sync-sukisu
 
-# Track SukiSU-Ultra STABLE release tags only (GitHub releases/latest excludes
+# Track SukiSU-Nova STABLE release tags only (GitHub releases/latest excludes
 # drafts and prereleases by definition) and re-land the kernel module into
 # drivers/kernelsu.
 # Rules (per owner):
 #   - anchored by release tag, never by branch HEAD: no more per-commit chasing
-#   - the SUSFS bridge (newest .github/patches/10_enable_susfs_for_ksu-*.patch
-#     by version-sorted filename) must apply to the new tag, otherwise abort,
-#     push nothing, open an issue
+#   - the SUSFS bridge (matching .github/patches/10_enable_susfs_for_ksu-*.patch)
+#     must apply to the new tag, otherwise abort, push nothing, open an issue
 #   - the semantic layer (.github/patches/sukisu_override.list) is copied
 #     in-tree over the freshly cloned tag: upstream edits to those files can
 #     never conflict the bridge
@@ -21,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'explicit SukiSU-Ultra release tag (e.g. v4.2.1); default = latest stable release'
+        description: 'explicit SukiSU-Nova release tag (e.g. v3.0.0); default = latest stable release'
         required: false
         type: string
 
@@ -36,11 +35,11 @@ concurrency:
 
 env:
   KERNEL_BRANCH: bsp-rodin-v-upstream
-  SUKISU_REPO: SukiSU-Ultra/SukiSU-Ultra
+  SUKISU_REPO: SukiSU-Nova/SukiSU-Nova
   SUSFS_REPO_URL: https://github.com/omajili-manbu/susfs4ksu.git
   SUSFS_BRANCH: gki-android15-6.6-mod
   SUKISU_OVERRIDE_LIST: .github/patches/sukisu_override.list
-  ISSUE_TITLE: "[auto-sync] SukiSU-Ultra sync failed - manual attention needed"
+  ISSUE_TITLE: "[auto-sync] SukiSU-Nova sync failed - manual attention needed"
 
 jobs:
   sync:
@@ -73,24 +72,23 @@ jobs:
             echo "::error::$TAG is a draft/prerelease - only stable release tags are tracked"
             exit 1
           fi
-          # count 取自 release 资产名（<品牌>_v<ver>_<count>-release.apk；品牌段
-          # 会改名，如 SukiSU -> SukiSU_Nova），与 SukiSU CI 打进管理器的公式
-          # 版本值同源，是模块/管理器配对的权威值。
-          # [^_]* 兼容 v4.2.1-r2 这类带 -rN 后缀的版本段与品牌改名，否则 count 恒为空
+          # count 取自 release 资产名（<品牌>_v<ver>_<count>[-<abi>]-release.apk；品牌段
+          # 会改名，如 SukiSU -> SukiSU_Nova，末尾可能带 -arm64-v8a 等 ABI 后缀），
+          # 与 SukiSU-Nova CI 打进管理器的公式版本值同源，是模块/管理器配对的权威值。
           COUNT=$(echo "$REL" | jq -r '.assets[] | select(.name | endswith("-release.apk")) | .name' \
-            | awk -F_ '{ v=$NF; sub(/-release[.]apk$/, "", v); if (v ~ /^[0-9]+$/) print v }' | head -n1)
+            | awk -F_ '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+$/) print v }' | head -n1)
           ANCHOR=$(cat drivers/kernelsu/.sukisu_tag 2>/dev/null || echo "")
           echo "target tag: $TAG (anchored: ${ANCHOR:-<none>}, release count: ${COUNT:-<unparsed>})"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           if [ "$TAG" = "$ANCHOR" ]; then
             echo "up_to_date=true" >> "$GITHUB_OUTPUT"
-            echo "### Result"$'\n'"- SukiSU-Ultra \`$TAG\` already anchored - nothing to do" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Result"$'\n'"- SukiSU-Nova \`$TAG\` already anchored - nothing to do" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "up_to_date=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Clone SukiSU-Ultra at the release tag and apply SUSFS bridge
+      - name: Clone SukiSU-Nova at the release tag and apply SUSFS bridge
         id: sukisu
         if: steps.tag.outputs.up_to_date != 'true'
         run: |
@@ -152,7 +150,7 @@ jobs:
                && grep -qw susfs_init "$RUNNER_TEMP/sukisu/kernel/core/init.c"; then
             echo "bridge net effect already present in tag - skipping"
           else
-            echo "::error::bridge patch does not apply to $TAG and its markers are absent - SukiSU-Ultra module restructured, a new bridge is needed before tracking this tag"
+            echo "::error::bridge patch does not apply to $TAG and its markers are absent - SukiSU-Nova module restructured, a new bridge is needed before tracking this tag"
             cp /tmp/bridge-err "$RUNNER_TEMP/bridge-conflict.log" 2>/dev/null || true
             exit 1
           fi
@@ -189,14 +187,14 @@ jobs:
             && { echo "::error::Kbuild still wires the inline hook architecture"; MISS=1; }
           [ "$MISS" = 0 ] || { echo "::error::bridge closure gate failed on $TAG"; exit 1; }
 
-      - name: Land SukiSU-Ultra module + refresh SUSFS files
+      - name: Land SukiSU-Nova module + refresh SUSFS files
         id: landing
         if: steps.tag.outputs.up_to_date != 'true'
         run: |
           set -euo pipefail
           SU="$RUNNER_TEMP/sukisu"
 
-          # 1) Mirror SukiSU-Ultra kernel/ into drivers/kernelsu (deletes stale
+          # 1) Mirror SukiSU-Nova kernel/ into drivers/kernelsu (deletes stale
           #    files, same landing shape as the previous ReSukiSU workflow).
           rsync -a --delete "$SU/kernel/" drivers/kernelsu/
 
@@ -277,7 +275,7 @@ jobs:
           done
           echo "patch_applied=$APPLIED" >> "$GITHUB_OUTPUT"
 
-      - name: Pin SukiSU-Ultra version in drivers/kernelsu/Kbuild
+      - name: Pin SukiSU-Nova version in drivers/kernelsu/Kbuild
         if: steps.tag.outputs.up_to_date != 'true'
         run: |
           python3 .github/scripts/ksu_pin_version_sukisu.py \
@@ -295,7 +293,7 @@ jobs:
           UAPI_H=$(ls drivers/kernelsu/uapi/*.h | wc -l)
           [ "$UAPI_H" -ge 6 ] || { echo "::error::uapi/ has $UAPI_H headers, expected >= 6"; exit 1; }
           grep -q "KERNEL_SU_VERSION" drivers/kernelsu/include/ksu.h
-          grep -qE '^KSU_GITHUB_VER   := v?[0-9.]+' drivers/kernelsu/Kbuild
+          grep -qE '^KSU_(GITHUB|RELEASE)_VER[[:space:]]+:=[[:space:]]+v?[0-9.]+' drivers/kernelsu/Kbuild
           grep -qE '^git_commit_count = [0-9]+$' drivers/kernelsu/Kbuild
           grep -q 'menu "KernelSU - SUSFS"' drivers/kernelsu/Kconfig
           grep -qw susfs_init drivers/kernelsu/core/init.c
@@ -328,19 +326,19 @@ jobs:
           [ "$TRACKED_UAPI" -ge 6 ] || { echo "::error::uapi headers not tracked (got $TRACKED_UAPI) - .gitignore may be swallowing them"; exit 1; }
           if git diff --cached --quiet; then
             echo "no_changes=true" >> "$GITHUB_OUTPUT"
-            echo "SukiSU-Ultra $TAG and SUSFS already up to date - nothing to commit"
+            echo "SukiSU-Nova $TAG and SUSFS already up to date - nothing to commit"
             exit 0
           fi
           {
-            echo "drivers/kernelsu: sync SukiSU-Ultra to $TAG (release tag) and pin version $COUNT ($COUNT_IS domain)"
+            echo "drivers/kernelsu: sync SukiSU-Nova to $TAG (release tag) and pin version $COUNT ($COUNT_IS domain)"
             echo ""
-            echo "Re-land SukiSU-Ultra kernel module from release tag $TAG ($SHA on main)."
+            echo "Re-land SukiSU-Nova kernel module from release tag $TAG ($SHA on main)."
             echo "SUSFS bridge ${{ steps.sukisu.outputs.bridge_patch }} applied to the landed module."
             echo "SUSFS kernel-side files preserved in-tree; patch source susfs4ksu $SUSFS_BRANCH (${{ steps.landing.outputs.susfs_sha }})."
             [ "${{ steps.landing.outputs.patch_applied }}" = "1" ] && echo "Kernel-side SUSFS patch(es) were missing and have been re-applied." || true
             echo ""
             echo "Version pinned via vendored Kbuild (no git/network query):"
-            echo "  KSU_GITHUB_VER  = $TAG"
+            echo "  KSU_*_VER       = $TAG"
             echo "  count input     = $COUNT ($COUNT_IS domain)"
             echo "  sha8            = $SHA"
           } > /tmp/commit-msg.txt
@@ -348,7 +346,7 @@ jobs:
           git push origin "HEAD:$KERNEL_BRANCH"
           {
             echo "### Result"
-            echo "- SukiSU-Ultra landed: \`$TAG\` (release tag, count $COUNT $COUNT_IS domain, sha \`$SHA\`)"
+            echo "- SukiSU-Nova landed: \`$TAG\` (release tag, count $COUNT $COUNT_IS domain, sha \`$SHA\`)"
             echo "- SUSFS files from susfs4ksu@$SUSFS_BRANCH: \`${{ steps.landing.outputs.susfs_sha }}\`"
             echo "- pushed to \`$KERNEL_BRANCH\`"
             echo "- build verification was NOT run - build locally before shipping"
@@ -369,13 +367,13 @@ jobs:
           {
             echo "The [sync-sukisu run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) failed."
             echo "**Nothing was pushed.** Common causes:"
-            echo "- the SUSFS bridge patch does not apply to the new SukiSU-Ultra release tag (needs a new in-tree bridge)"
+            echo "- the SUSFS bridge patch does not apply to the new SukiSU-Nova release tag (needs a new in-tree bridge)"
             echo "- release count could not be parsed from the release assets"
             echo "- SUSFS kernel-side/patch mismatch (tree vs susfs4ksu@$SUSFS_BRANCH)"
             echo ""
             echo "$EXTRA"
           } > /tmp/issue-body.md
-          EXISTING=$(gh issue list --state open --search "auto-sync SukiSU-Ultra failed in:title" --json number --jq '.[0].number' || true)
+          EXISTING=$(gh issue list --state open --search "auto-sync SukiSU-Nova failed in:title" --json number --jq '.[0].number' || true)
           if [ -n "$EXISTING" ]; then
             echo "Issue #$EXISTING already open - not duplicating."
             exit 0

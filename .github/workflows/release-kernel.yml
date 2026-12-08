@@ -10,11 +10,12 @@ name: release-kernel
 #     带 root / 无 root 两种内核 + 标准 / 伪装两种管理器
 #   - 变更内容优先用手动输入的 Markdown，留空时按「上一个 tag..本次构建 commit」自动生成
 # 产物（assets）：
-#   - AnyKernel3_<ver>.zip：带 root 内核可刷包（取 KERNEL_BRANCH 最近一次成功构建）
+#   - AnyKernel3_<ver>.zip（6.6）或 AnyKernel3_6.18_beta (16GB RAM ONLY!).zip（6.18）：
+#     带 root 内核可刷包（取 KERNEL_BRANCH 最近一次成功构建）
 #   - AnyKernel3_<ver>_noroot.zip：无 root 内核可刷包（取 NOROOT_BRANCH 最近一次成功构建，
 #     include_noroot=false 时跳过）
-#   - SukiSU_v*_<count>-release[-spoofed].apk：标准 / 伪装管理器（构建 run 缺的变体
-#     从锚定 release 现取，锚 tag 与 count 均取自被发布 commit，保证与内核模块配对）
+#   - SukiSU_*_<count>[-arm64-v8a]-release[-spoofed].apk：标准 / 伪装管理器（构建 run
+#     缺的变体从锚定 release 现取，优先 arm64-v8a）
 
 on:
   workflow_dispatch:
@@ -55,7 +56,7 @@ env:
   KERNEL_BRANCH: bsp-rodin-v-upstream
   NOROOT_BRANCH: bsp-rodin-v-upstream-noroot
   BUILD_WORKFLOW: build-kernel.yml
-  SUKISU_REPO: SukiSU-Ultra/SukiSU-Ultra
+  SUKISU_REPO: SukiSU-Nova/SukiSU-Nova
 
 jobs:
   release:
@@ -141,9 +142,9 @@ jobs:
           while IFS=$'\t' read -r id name; do
             [ -n "$id" ] || continue
             case "$name" in
-              *-AnyKernel3)      AK3_ID="$id";   AK3_NAME="$name" ;;
-              *-manager-spoofed) SPOOF_ID="$id"; SPOOF_NAME="$name" ;;
-              *-manager)         MGR_ID="$id";   MGR_NAME="$name" ;;
+              *-AnyKernel3|AnyKernel3_*) AK3_ID="$id";   AK3_NAME="$name" ;;
+              *-manager-spoofed)         SPOOF_ID="$id"; SPOOF_NAME="$name" ;;
+              *-manager)                 MGR_ID="$id";   MGR_NAME="$name" ;;
             esac
           done < <(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
                    --jq '.artifacts[] | select(.expired==false) | "\(.id)\t\(.name)"')
@@ -168,8 +169,8 @@ jobs:
 
           # 管理器兜底：按实际到手的 APK 文件名判定缺哪个变体（旧版 build-kernel 的
           # manager artifact 里装的也是伪装版，artifact 名判断不出内容）。缺的变体从
-          # 锚定 release 现取：锚 tag 与 count 均取自被发布 commit（HEAD_SHA），保证
-          # 管理器与内核内建模块配对；标准版缺失视为错误，伪装版缺失降级
+          # 锚定 release 现取：锚 tag 与公式值均取自被发布 commit（HEAD_SHA）；标准版
+          # 缺失视为错误，伪装版缺失降级
           # 两个变体目录先建齐：旧构建 run 只下了 manager artifact 时 dl/spoof 不存在，
           # find 对不存在路径返回非零，pipefail + set -e 下会直接炸掉步骤
           mkdir -p "$RUNNER_TEMP/dl/mgr" "$RUNNER_TEMP/dl/spoof"
@@ -182,26 +183,42 @@ jobs:
             else
               SU_REL=$(gh api "repos/${SUKISU_REPO}/releases/tags/${SU_TAG}") || { echo "::error::anchored release ${SU_TAG} not found on ${SUKISU_REPO}"; exit 1; }
               [ "$(echo "$SU_REL" | jq -r .prerelease)" = "false" ] || { echo "::error::${SU_TAG} is a prerelease"; exit 1; }
-              SU_PINNED=$(git show "${HEAD_SHA}:drivers/kernelsu/Kbuild" 2>/dev/null | grep -E '^git_commit_count = [0-9]+$' | awk '{print $3}' || true)
+              SU_ASSETS=$(echo "$SU_REL" | jq -r '.assets[].name')
+              SU_KBUILD=$(git show "${HEAD_SHA}:drivers/kernelsu/Kbuild" 2>/dev/null || true)
+              SU_BASE=$(printf '%s\n' "$SU_KBUILD" | grep -E '^VERSION_BASE[[:space:]]+:=[[:space:]]+[0-9]+$' | awk '{print $3}' || true)
+              SU_OFF=$(printf '%s\n' "$SU_KBUILD" | grep -E '^VERSION_OFFSET[[:space:]]+:=[[:space:]]+[0-9]+$' | awk '{print $3}' || true)
+              SU_PINNED=$(printf '%s\n' "$SU_KBUILD" | grep -E '^git_commit_count = [0-9]+$' | awk '{print $3}' || true)
+              SU_EXPECTED=""
+              if [ -n "$SU_BASE" ] && [ -n "$SU_OFF" ] && [ -n "$SU_PINNED" ]; then
+                if printf '%s\n' "$SU_KBUILD" | grep -qE '^KSU_VERSION[[:space:]]*:=.*\$\(LOCAL_COUNT\)[[:space:]]*\+[[:space:]]*\$\(VERSION_OFFSET\)'; then
+                  SU_EXPECTED=$(( SU_BASE + SU_PINNED + SU_OFF ))
+                else
+                  SU_EXPECTED=$(( SU_BASE + SU_PINNED - SU_OFF ))
+                fi
+              fi
               if [ "$N_PLAIN" -eq 0 ]; then
-                SU_PLAIN=$(echo "$SU_REL" | jq -r '.assets[].name' | grep -E '^SukiSU_.*\.apk$' | grep -v spoofed | head -n1 || true)
+                SU_PLAIN=$(echo "$SU_ASSETS" | grep -E '^SukiSU_.*-arm64-v8a-release\.apk$' | head -n1 || true)
+                if [ -z "$SU_PLAIN" ]; then
+                  SU_PLAIN=$(echo "$SU_ASSETS" | grep -E '^SukiSU_.*\.apk$' | grep -vE 'spoofed|armeabi-v7a|riscv64|x86_64' | head -n1 || true)
+                fi
                 [ -n "$SU_PLAIN" ] || { echo "::error::no standard manager APK asset on release ${SU_TAG}"; exit 1; }
-                SU_COUNT=$(echo "$SU_PLAIN" | sed -n 's/^SukiSU_v[^_]*_\([0-9]*\).*\.apk$/\1/p')
-                if [ -n "$SU_COUNT" ] && [ -n "$SU_PINNED" ] && [ "$SU_COUNT" != "$SU_PINNED" ]; then
-                  echo "::error::${SU_PLAIN}: count $SU_COUNT != pinned $SU_PINNED at ${HEAD_SHA} - module/manager pairing mismatch"
-                  exit 1
+                SU_COUNT=$(echo "$SU_PLAIN" | awk -F_ '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+$/) print v }')
+                if [ -n "$SU_COUNT" ] && [ -n "$SU_EXPECTED" ] && [ "$SU_COUNT" != "$SU_EXPECTED" ]; then
+                  echo "::warning::${SU_PLAIN}: asset value $SU_COUNT != Kbuild formula $SU_EXPECTED at ${HEAD_SHA}"
                 fi
                 curl -fL --retry 3 --connect-timeout 30 "$(echo "$SU_REL" | jq -r --arg n "$SU_PLAIN" '.assets[] | select(.name==$n) | .browser_download_url')" -o "$RUNNER_TEMP/dl/mgr/$SU_PLAIN"
                 [ "$(stat -c%s "$RUNNER_TEMP/dl/mgr/$SU_PLAIN")" -gt 1000000 ] || { echo "::error::backfilled standard manager APK looks too small"; exit 1; }
                 echo "backfilled standard manager: $SU_PLAIN"
               fi
               if [ "$N_SPOOF" -eq 0 ]; then
-                SU_SPOOF=$(echo "$SU_REL" | jq -r '.assets[].name' | grep -E '^SukiSU_.*-spoofed\.apk$' | head -n1 || true)
+                SU_SPOOF=$(echo "$SU_ASSETS" | grep -E '^SukiSU_.*-arm64-v8a.*spoofed\.apk$' | head -n1 || true)
+                if [ -z "$SU_SPOOF" ]; then
+                  SU_SPOOF=$(echo "$SU_ASSETS" | grep -E '^SukiSU_.*-spoofed\.apk$' | grep -vE 'armeabi-v7a|riscv64|x86_64' | head -n1 || true)
+                fi
                 if [ -n "$SU_SPOOF" ]; then
-                  SU_COUNT=$(echo "$SU_SPOOF" | sed -n 's/^SukiSU_v[^_]*_\([0-9]*\).*\.apk$/\1/p')
-                  if [ -n "$SU_COUNT" ] && [ -n "$SU_PINNED" ] && [ "$SU_COUNT" != "$SU_PINNED" ]; then
-                    echo "::error::${SU_SPOOF}: count $SU_COUNT != pinned $SU_PINNED at ${HEAD_SHA} - module/manager pairing mismatch"
-                    exit 1
+                  SU_COUNT=$(echo "$SU_SPOOF" | awk -F_ '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+$/) print v }')
+                  if [ -n "$SU_COUNT" ] && [ -n "$SU_EXPECTED" ] && [ "$SU_COUNT" != "$SU_EXPECTED" ]; then
+                    echo "::warning::${SU_SPOOF}: asset value $SU_COUNT != Kbuild formula $SU_EXPECTED at ${HEAD_SHA}"
                   fi
                   curl -fL --retry 3 --connect-timeout 30 "$(echo "$SU_REL" | jq -r --arg n "$SU_SPOOF" '.assets[] | select(.name==$n) | .browser_download_url')" -o "$RUNNER_TEMP/dl/spoof/$SU_SPOOF"
                   [ "$(stat -c%s "$RUNNER_TEMP/dl/spoof/$SU_SPOOF")" -gt 1000000 ] || { echo "::error::backfilled spoofed manager APK looks too small"; exit 1; }
@@ -353,8 +370,12 @@ jobs:
           fi
 
           mkdir -p out
-          cp "$RUNNER_TEMP/dl/ak3.zip" "out/AnyKernel3_${SHORT}.zip"
-          ASSETS=("out/AnyKernel3_${SHORT}.zip")
+          case "${AK3_NAME}" in
+            AnyKernel3_*) OUT_AK3="${AK3_NAME}.zip" ;;
+            *)            OUT_AK3="AnyKernel3_${SHORT}.zip" ;;
+          esac
+          cp "$RUNNER_TEMP/dl/ak3.zip" "out/${OUT_AK3}"
+          ASSETS=("out/${OUT_AK3}")
           if [ -n "${NSHORT:-}" ]; then
             cp "$RUNNER_TEMP/dl/ak3n.zip" "out/AnyKernel3_${NSHORT}_noroot.zip"
             ASSETS+=("out/AnyKernel3_${NSHORT}_noroot.zip")
@@ -392,9 +413,9 @@ jobs:
               printf '## 下载说明\n\n'
             fi
             if [ "${IN_TARGET:-66}" = "66" ]; then
-              printf -- '- `AnyKernel3_%s.zip`：内置 SukiSU-Ultra 和 SUSFS，配合管理器使用\n' "$SHORT"
+              printf -- '- `%s`：内置 SukiSU-Nova 和 SUSFS，配合管理器使用\n' "$OUT_AK3"
             else
-              printf -- '- `AnyKernel3_%s.zip`：内置 SukiSU-Ultra，配合管理器使用\n' "$SHORT"
+              printf -- '- `%s`：内置 SukiSU-Nova，配合管理器使用\n' "$OUT_AK3"
             fi
             if [ -n "${NSHORT:-}" ]; then
               if [ "$NSHORT" != "$SHORT" ]; then

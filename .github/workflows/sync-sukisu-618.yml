@@ -1,6 +1,6 @@
 name: sync-sukisu-618
 
-# bsp-rodin-c-rebase (6.18) 专用的 SukiSU-Ultra release tag 同步器：
+# bsp-rodin-c-rebase (6.18) 专用的 SukiSU-Nova release tag 同步器：
 # 拉上游 stable release 的 kernel/ 原码直栽 drivers/kernelsu（uapi 符号链接
 # 解引用为实体目录），按裸 rev-list count 钉版（pin 脚本在目标分支
 # .github/scripts/pin_sukisu_version.py），锚点 = drivers/kernelsu/.sukisu_tag。
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'SukiSU-Ultra release tag (e.g. v4.3.1); empty = latest stable'
+        description: 'SukiSU-Nova release tag (e.g. v3.0.0); empty = latest stable'
         required: false
         default: ''
 
@@ -30,9 +30,9 @@ concurrency:
 
 env:
   KERNEL_BRANCH: bsp-rodin-c-rebase
-  SUKISU_REPO: SukiSU-Ultra/SukiSU-Ultra
+  SUKISU_REPO: SukiSU-Nova/SukiSU-Nova
   ANCHOR: drivers/kernelsu/.sukisu_tag
-  ISSUE_TITLE: '[sync-sukisu-618] SukiSU-Ultra sync failed - manual attention needed'
+  ISSUE_TITLE: '[sync-sukisu-618] SukiSU-Nova sync failed - manual attention needed'
 
 jobs:
   sync:
@@ -137,10 +137,10 @@ jobs:
           EXTRA=$(grep '^>' /tmp/mirror.diff | grep -vc '^> \.sukisu_tag$' || true)
           [ "$EXTRA" = "0" ] || { echo '::error::landed tree has unexpected extra files:'; cat /tmp/mirror.diff; exit 1; }
           grep -q '^> \.sukisu_tag$' /tmp/mirror.diff || { echo '::error::anchor file missing after landing'; exit 1; }
-          # 2) 钉版门：字面量必须等于本次解析值
+          # 2) 钉版门：字面量必须等于本次解析值（兼容 KSU_GITHUB_VER / KSU_RELEASE_VER）
           grep -qx "git_short_sha    = $SHA8"     drivers/kernelsu/Kbuild || { echo "::error::pin gate: git_short_sha literal != $SHA8"; exit 1; }
           grep -qx "git_commit_count = $COUNT"    drivers/kernelsu/Kbuild || { echo "::error::pin gate: git_commit_count literal != $COUNT"; exit 1; }
-          grep -qx "KSU_GITHUB_VER   := ${TAG#v}" drivers/kernelsu/Kbuild || { echo "::error::pin gate: KSU_GITHUB_VER literal != ${TAG#v}"; exit 1; }
+          grep -qE "^KSU_(GITHUB|RELEASE)_VER[[:space:]]+:=[[:space:]]+${TAG#v}$" drivers/kernelsu/Kbuild || { echo "::error::pin gate: KSU_*_VER literal != ${TAG#v}"; exit 1; }
           # 3) 架构门：完整 hook 架构与入口在 Kbuild（上游 v4.3.0 起 hook 按 arch 分层）
           grep -q 'kernelsu-objs := core/init.o'  drivers/kernelsu/Kbuild || { echo '::error::arch gate: core/init.o entry missing'; exit 1; }
           grep -q 'hook/arm64/syscall_hook.o'     drivers/kernelsu/Kbuild || { echo '::error::arch gate: hook/arm64/syscall_hook.o missing'; exit 1; }
@@ -162,15 +162,21 @@ jobs:
           fi
           V_BASE=$(grep -E '^VERSION_BASE[[:space:]]+:=[[:space:]]+[0-9]+$' drivers/kernelsu/Kbuild | awk '{print $3}')
           V_OFFSET=$(grep -E '^VERSION_OFFSET[[:space:]]+:=[[:space:]]+[0-9]+$' drivers/kernelsu/Kbuild | awk '{print $3}')
-          FORMULA=$(( V_BASE + COUNT - V_OFFSET ))
+          if grep -qE '^KSU_VERSION[[:space:]]*:=.*\$\(LOCAL_COUNT\)[[:space:]]*\+[[:space:]]*\$\(VERSION_OFFSET\)' drivers/kernelsu/Kbuild; then
+            V_OP="+"
+            FORMULA=$(( V_BASE + COUNT + V_OFFSET ))
+          else
+            V_OP="-"
+            FORMULA=$(( V_BASE + COUNT - V_OFFSET ))
+          fi
           git add -A drivers/kernelsu
           # 提交消息 = 标题三段式无括号，细节沉正文（与提交规范一致）
           MSG_FILE="$RUNNER_TEMP/sync_commit_msg.txt"
           {
-            echo "chore: drivers/kernelsu: 同步 SukiSU-Ultra 至 ${TAG}"
+            echo "chore: drivers/kernelsu: 同步 SukiSU-Nova 至 ${TAG}"
             echo
             echo "Release tag ${TAG}，裸 rev-list count ${COUNT}，sha ${SHA8}。"
-            echo "钉版公式值 ${V_BASE} + ${COUNT} - ${V_OFFSET} = ${FORMULA}，与 manager 资产名同源配对。"
+            echo "钉版公式值 ${V_BASE} + ${COUNT} ${V_OP} ${V_OFFSET} = ${FORMULA}，与 manager 资产名同源配对。"
             echo "落地 = 上游 kernel/ 净栽（cp -rL 解引用 include/uapi 符号链接）+ Kbuild 钉版字面量化。"
           } > "$MSG_FILE"
           git commit -F "$MSG_FILE"
