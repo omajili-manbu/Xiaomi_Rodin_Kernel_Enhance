@@ -3049,19 +3049,42 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname,
 }
 
 /* Module within temporary copy, this doesn't do any allocation  */
-/* RODIN: these modules are built into this kernel.  Vendor first-stage
- * init still tries to load zsmalloc.ko/zram.ko from the vendor ramdisk,
- * which fails with "exports duplicate symbol" and panics with exit 127.
- * Skip them here so insmod returns success without actually loading.  */
-static bool rodin_skip_builtin_module(const char *name)
+/* RODIN: modules built into this kernel (zram/zsmalloc) or closed stock blobs
+ * incompatible with this kernel's memory layout (mkp hardcodes stock FIXADDR
+ * constants and corrupts swapper_pg_dir via GZ hyp).  Answer success without
+ * loading so vendor init never aborts with exit 127. */
+static bool rodin_skip_module_name(const char *name, size_t len)
 {
 	if (!name)
 		return false;
-	if (!strncmp(name, "zram", 4) && !name[4])
+	if (len == 4 && !memcmp(name, "zram", 4))
 		return true;
-	if (!strncmp(name, "zsmalloc", 8) && !name[8])
+	if (len == 8 && !memcmp(name, "zsmalloc", 8))
+		return true;
+	if (len == 3 && !memcmp(name, "mkp", 3))
 		return true;
 	return false;
+}
+
+static bool rodin_skip_file_load(struct file *f)
+{
+	const char *base = f->f_path.dentry->d_name.name;
+	size_t len = strlen(base);
+
+	if (len > 3 && !memcmp(base + len - 3, ".ko", 3))
+		len -= 3;
+	if (!rodin_skip_module_name(base, len))
+		return false;
+	pr_info("rodin: skipping %.*s load\n", (int)len, base);
+	return true;
+}
+
+static bool rodin_skip_named_module(const char *name)
+{
+	if (!name || !rodin_skip_module_name(name, strlen(name)))
+		return false;
+	pr_info("rodin: skipping %s load\n", name);
+	return true;
 }
 
 static int early_mod_check(struct load_info *info, int flags)
@@ -3133,14 +3156,13 @@ static int load_module(struct load_info *info, const char __user *uargs,
 	if (err)
 		goto free_copy;
 
+	/* RODIN: backstop for init_module() callers and odd file names. */
+	if (rodin_skip_named_module(info->name))
+		goto free_copy;
+
 	err = early_mod_check(info, flags);
 	if (err)
 		goto free_copy;
-	/* RODIN: silently skip builtin zram/zsmalloc loads. */
-	if (rodin_skip_builtin_module(info->name)) {
-		pr_warn("module %s already built-in, skipping load\n", info->name);
-		goto free_copy;
-	}
 
 	/* Figure out module layout, and allocate all the memory. */
 	mod = layout_and_allocate(info, flags);
@@ -3427,6 +3449,10 @@ static int init_module_from_file(struct file *f, const char __user * uargs, int 
 	struct load_info info = { };
 	void *buf = NULL;
 	int len;
+
+	/* RODIN: answer success from file name before reading any byte. */
+	if (rodin_skip_file_load(f))
+		return 0;
 
 	len = kernel_read_file(f, 0, &buf, INT_MAX, NULL, READING_MODULE);
 	if (len < 0) {
