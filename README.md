@@ -85,6 +85,7 @@
 - [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) — 防格机<br>brick protection
 - [Linux-Patches](https://gitlab.com/xanmod/linux-patches) — BBRv3 补丁<br>BBRv3 patches
 - AOSP `android15-6.6` / 上游 Linux 6.6 LTS<br>AOSP `android15-6.6` / upstream Linux 6.6 LTS
+- [WildKernels/AnyKernel3](https://github.com/WildKernels/AnyKernel3) / osm0sis — AnyKernel3 卡刷打包框架<br>AnyKernel3 flashable packaging framework
 
 ## 许可证 / License
 
