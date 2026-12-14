@@ -1737,4 +1737,7 @@ static inline void mod_lruvec_state_memcg_only(struct lruvec *lruvec,
 }
 #endif /* CONFIG_MEMCG */
 
+/* mmap_lock.c */
+void mmdrop_async(struct mm_struct *mm);
+
 #endif	/* __MM_INTERNAL_H */
