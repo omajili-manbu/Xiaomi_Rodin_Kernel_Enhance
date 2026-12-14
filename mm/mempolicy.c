@@ -873,6 +873,10 @@ static int queue_pages_test_walk(unsigned long start, unsigned long end,
 	    (flags & (MPOL_MF_MOVE | MPOL_MF_MOVE_ALL)) == MPOL_MF_MOVE)
 		return 1;
 
+	if ((flags & (MPOL_MF_STRICT | MPOL_MF_MOVE_ALL)) &&
+	    ptshare_hide_pt(vma, current_cred()))
+		return 1;
+
 	/*
 	 * Need check MPOL_MF_STRICT to return -EIO if possible
 	 * regardless of vma_migratable

@@ -56,6 +56,7 @@
 #include <linux/sched/mm.h>
 #include <linux/sched/task.h>
 #include <linux/pagemap.h>
+#include <linux/ptshare.h>
 #include <linux/swap.h>
 #include <linux/swapops.h>
 #include <linux/slab.h>
@@ -945,6 +946,10 @@ static bool invalid_folio_referenced_vma(struct vm_area_struct *vma, void *arg)
 	 */
 	if (!vma_has_recency(vma))
 		return true;
+
+	/* The shadow VMA maps the folio for every member of its domain. */
+	if (vma_is_ptshare_shadow(vma))
+		return false;
 
 	/*
 	 * If we are reclaiming on behalf of a cgroup, skip counting on behalf
@@ -2938,6 +2943,10 @@ lookup:
 
 		VM_BUG_ON_VMA(address == -EFAULT, vma);
 		cond_resched();
+
+		/* Shared PTE tables are visited once through the shadow VMA. */
+		if (vma_is_ptshare_client(vma))
+			continue;
 
 		if (rwc->invalid_vma && rwc->invalid_vma(vma, rwc->arg))
 			continue;

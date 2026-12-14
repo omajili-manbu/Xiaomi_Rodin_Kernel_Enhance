@@ -72,6 +72,10 @@ DECLARE_RESTRICTED_HOOK(android_rvh_swap_read_folio_bdev_sync,
 	TP_PROTO(struct block_device *bdev, sector_t sector,
 		struct page *page, bool *read),
 	TP_ARGS(bdev, sector, page, read), 4);
+DECLARE_RESTRICTED_HOOK(android_rvh_swap_writepage_bdev_sync,
+	TP_PROTO(struct block_device *bdev, sector_t sector,
+		struct page *page, bool *written),
+	TP_ARGS(bdev, sector, page, written), 4);
 DECLARE_RESTRICTED_HOOK(android_rvh_bitmap_find_best_next_area,
 		TP_PROTO(unsigned long *bitmap,
 			unsigned long bitmap_maxno,

@@ -50,6 +50,7 @@
 #include <linux/dax.h>
 #include <linux/psi.h>
 #include <linux/pagewalk.h>
+#include <linux/ptshare.h>
 #include <linux/shmem_fs.h>
 #include <linux/ctype.h>
 #include <linux/debugfs.h>
@@ -3120,10 +3121,13 @@ static struct mm_struct *get_next_mm(struct lru_gen_mm_walk *walk)
 	mm = list_entry(mm_state->head, struct mm_struct, lru_gen.list);
 	key = pgdat->node_id % BITS_PER_TYPE(mm->lru_gen.bitmap);
 
-	if (!walk->force_scan && !test_bit(key, &mm->lru_gen.bitmap))
-		return NULL;
+	/* No CPU switches to a shadow MM, so its bitmap is never set. */
+	if (!mm_is_ptshare_shadow(mm)) {
+		if (!walk->force_scan && !test_bit(key, &mm->lru_gen.bitmap))
+			return NULL;
 
-	clear_bit(key, &mm->lru_gen.bitmap);
+		clear_bit(key, &mm->lru_gen.bitmap);
+	}
 	mmgrab(mm);
 
 	return mm;
@@ -3574,6 +3578,10 @@ static int should_skip_vma(unsigned long start, unsigned long end, struct mm_wal
 	if (vma->vm_flags & (VM_LOCKED | VM_SPECIAL))
 		return true;
 
+	/* Shared PTE tables are walked once through the shadow MM. */
+	if (vma_is_ptshare_client(vma))
+		return true;
+
 	if (vma == get_gate_vma(vma->vm_mm))
 		return true;
 
@@ -3852,7 +3860,8 @@ static void walk_pmd_range_locked(pud_t *pud, unsigned long addr, struct vm_area
 
 		if (!pmd_trans_huge(pmd[i])) {
 			if (!walk->force_scan && should_clear_pmd_young() &&
-			    !mm_has_notifiers(args->mm))
+			    !mm_has_notifiers(args->mm) &&
+			    !mm_is_ptshare_shadow(args->mm))
 				pmdp_test_and_clear_young(vma, addr, pmd + i);
 			goto next;
 		}
@@ -3937,7 +3946,8 @@ restart:
 		}
 
 		if (!walk->force_scan && should_clear_pmd_young() &&
-		    !mm_has_notifiers(args->mm)) {
+		    !mm_has_notifiers(args->mm) &&
+		    !mm_is_ptshare_shadow(args->mm)) {
 			if (!pmd_young(val))
 				continue;
 

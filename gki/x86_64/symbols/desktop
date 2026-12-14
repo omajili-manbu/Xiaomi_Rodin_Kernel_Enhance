@@ -115,6 +115,7 @@
   amd_get_boost_ratio_numerator
   android_rvh_probe_register
   anon_inode_getfd
+  anon_inode_getfile
   arc4_crypt
   arc4_setkey
   arch_scale_cpu_capacity
@@ -587,6 +588,7 @@
   __devm_spi_alloc_controller
   devm_spi_mem_dirmap_create
   devm_spi_register_controller
+  devm_thermal_of_cooling_device_register
   __devm_v4l2_sensor_clk_get
   _dev_notice
   dev_open
@@ -1140,6 +1142,8 @@
   fasync_helper
   faux_device_create
   faux_device_destroy
+  fd_install
+  fget
   fileattr_fill_flags
   filemap_fault
   filemap_fdatawrite
@@ -1293,6 +1297,7 @@
   get_random_u64
   get_random_u8
   get_tree_bdev
+  get_unused_fd_flags
   __get_user_1
   __get_user_4
   __get_user_8
@@ -2386,6 +2391,7 @@
   __put_net
   __put_task_struct
   __put_task_struct_rcu_cb
+  put_unused_fd
   __put_user_1
   __put_user_4
   __put_user_8
@@ -2549,6 +2555,7 @@
   sched_set_fifo
   sched_set_fifo_low
   schedule
+  schedule_hrtimeout_range_clock
   schedule_timeout
   schedule_timeout_interruptible
   schedule_timeout_uninterruptible

@@ -25,6 +25,7 @@
 #include <linux/minmax.h>
 #include <linux/overflow.h>
 #include <linux/buildid.h>
+#include <linux/ptshare.h>
 #include <trace/hooks/mm.h>
 
 #include <asm/elf.h>
@@ -420,6 +421,7 @@ static int proc_maps_open(struct inode *inode, struct file *file,
 		return -ENOMEM;
 
 	priv->inode = inode;
+	priv->cred = file->f_cred;
 	priv->lock_ctx.mm = proc_mem_open(inode, PTRACE_MODE_READ);
 	if (IS_ERR(priv->lock_ctx.mm)) {
 		int err = PTR_ERR(priv->lock_ctx.mm);
@@ -961,6 +963,7 @@ struct mem_size_stats {
 	u64 pss_dirty;
 	u64 pss_locked;
 	u64 swap_pss;
+	int ptshare_mappers;
 };
 
 static void smaps_page_accumulate(struct mem_size_stats *mss,
@@ -1055,14 +1058,20 @@ static void smaps_account(struct mem_size_stats *mss, struct page *page,
 	 */
 	for (i = 0; i < nr; i++, page++) {
 		unsigned long pss = PAGE_SIZE << PSS_SHIFT;
+		int total_mapcount;
 
 		if (IS_ENABLED(CONFIG_PAGE_MAPCOUNT)) {
 			mapcount = folio_precise_page_mapcount(folio, page);
 			exclusive = mapcount < 2;
 		}
 
-		if (mapcount >= 2)
-			pss /= mapcount;
+		/* Other processes map it through the same shared page table */
+		total_mapcount = mapcount + mss->ptshare_mappers;
+		if (mss->ptshare_mappers)
+			exclusive = false;
+
+		if (total_mapcount >= 2)
+			pss /= total_mapcount;
 		smaps_page_accumulate(mss, folio, PAGE_SIZE, pss,
 				dirty, locked, exclusive);
 	}
@@ -1192,6 +1201,7 @@ static void smaps_pmd_entry(pmd_t *pmd, unsigned long addr,
 static int smaps_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
 			   struct mm_walk *walk)
 {
+	struct mem_size_stats *mss = walk->private;
 	struct vm_area_struct *vma = walk->vma;
 	pte_t *pte;
 	spinlock_t *ptl;
@@ -1208,9 +1218,11 @@ static int smaps_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
 		walk->action = ACTION_AGAIN;
 		return 0;
 	}
+	mss->ptshare_mappers = ptshare_pte_table_mappers(vma, pmd);
 	for (; addr != end; pte++, addr += PAGE_SIZE)
 		smaps_pte_entry(pte, addr, walk);
 	pte_unmap_unlock(pte - 1, ptl);
+	mss->ptshare_mappers = 0;
 out:
 	cond_resched();
 	return 0;
@@ -1448,6 +1460,9 @@ static void smap_gather_stats_range(struct proc_maps_private *priv,
 	/* Might sleep. Drop RCU read lock but keep the VMA locked. */
 	drop_rcu(priv);
 
+	if (ptshare_hide_pt(vma, priv->cred))
+		goto out;
+
 	if (vma->vm_file && shmem_mapping(vma->vm_file->f_mapping)) {
 		/*
 		 * CoW mappings might map anon folios that do not belong to
@@ -1476,6 +1491,7 @@ static void smap_gather_stats_range(struct proc_maps_private *priv,
 
 	walk_page_range_vma(vma, start, end, ops, mss);
 
+out:
 	reacquire_rcu(priv);
 }
 
@@ -1700,6 +1716,7 @@ static int smaps_rollup_open(struct inode *inode, struct file *file)
 		goto out_free;
 
 	priv->inode = inode;
+	priv->cred = file->f_cred;
 	priv->lock_ctx.mm = proc_mem_open(inode, PTRACE_MODE_READ);
 	if (IS_ERR_OR_NULL(priv->lock_ctx.mm)) {
 		ret = priv->lock_ctx.mm ? PTR_ERR(priv->lock_ctx.mm) : -ESRCH;
@@ -1903,6 +1920,9 @@ static int clear_refs_test_walk(unsigned long start, unsigned long end,
 	if (vma->vm_flags & VM_PFNMAP)
 		return 1;
 
+	if (vma_is_ptshare_client(vma))
+		return 1;
+
 	/*
 	 * Writing 1 to /proc/pid/clear_refs affects all pages.
 	 * Writing 2 to /proc/pid/clear_refs only affects anonymous pages.
@@ -2010,6 +2030,7 @@ struct pagemapread {
 	int pos, len;		/* units: PM_ENTRY_BYTES, not bytes */
 	pagemap_entry_t *buffer;
 	bool show_pfn;
+	const struct cred *cred;
 };
 
 #define PAGEMAP_WALK_SIZE	(PMD_SIZE)
@@ -2235,6 +2256,9 @@ static int pagemap_pmd_range(pmd_t *pmdp, unsigned long addr, unsigned long end,
 	pte_t *pte, *orig_pte;
 	int err = 0;
 
+	if (ptshare_hide_pt(vma, pm->cred))
+		return pagemap_pte_hole(addr, end, -1, walk);
+
 #ifdef CONFIG_TRANSPARENT_HUGEPAGE
 	ptl = pmd_trans_huge_lock(pmdp, vma);
 	if (ptl) {
@@ -2412,6 +2436,7 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
 
 	/* do not disclose physical addresses: attack vector */
 	pm.show_pfn = file_ns_capable(file, &init_user_ns, CAP_SYS_ADMIN);
+	pm.cred = file->f_cred;
 
 	pm.len = (PAGEMAP_WALK_SIZE >> PAGE_SHIFT);
 	pm.buffer = kmalloc_array(pm.len, PM_ENTRY_BYTES, GFP_KERNEL);
@@ -2543,6 +2568,7 @@ struct pagemap_scan_private {
 	struct page_region *vec_buf;
 	unsigned long vec_buf_len, vec_buf_index, found_pages;
 	struct page_region __user *vec_out;
+	const struct cred *cred;
 };
 
 static unsigned long pagemap_page_category(struct pagemap_scan_private *p,
@@ -2784,6 +2810,9 @@ static bool pagemap_scan_is_interesting_vma(unsigned long categories,
 	return true;
 }
 
+static int pagemap_scan_pte_hole(unsigned long addr, unsigned long end,
+				 int depth, struct mm_walk *walk);
+
 static int pagemap_scan_test_walk(unsigned long start, unsigned long end,
 				  struct mm_walk *walk)
 {
@@ -2822,6 +2851,9 @@ static int pagemap_scan_test_walk(unsigned long start, unsigned long end,
 		return 1;
 
 	p->cur_vma_category = vma_category;
+
+	if (ptshare_hide_pt(vma, p->cred))
+		return pagemap_scan_pte_hole(start, end, -1, walk) ?: 1;
 
 	return 0;
 }
@@ -3302,7 +3334,8 @@ static long pagemap_scan_flush_buffer(struct pagemap_scan_private *p)
 	return n;
 }
 
-static long do_pagemap_scan(struct mm_struct *mm, unsigned long uarg)
+static long do_pagemap_scan(struct mm_struct *mm, const struct cred *cred,
+			    unsigned long uarg)
 {
 	struct pagemap_scan_private p = {0};
 	unsigned long walk_start;
@@ -3318,6 +3351,7 @@ static long do_pagemap_scan(struct mm_struct *mm, unsigned long uarg)
 
 	p.masks_of_interest = p.arg.category_mask | p.arg.category_anyof_mask |
 			      p.arg.return_mask;
+	p.cred = cred;
 	ret = pagemap_scan_init_bounce_buffer(&p);
 	if (ret)
 		goto out_mmput;
@@ -3387,7 +3421,7 @@ static long do_pagemap_cmd(struct file *file, unsigned int cmd,
 
 	switch (cmd) {
 	case PAGEMAP_SCAN:
-		return do_pagemap_scan(mm, arg);
+		return do_pagemap_scan(mm, file->f_cred, arg);
 
 	default:
 		return -ENOIOCTLCMD;
@@ -3677,7 +3711,9 @@ static int show_numa_map(struct seq_file *m, void *v)
 	if (vma != get_gate_vma(proc_priv->lock_ctx.mm)) {
 		/* Might sleep. Drop RCU read lock but keep the VMA locked. */
 		drop_rcu(proc_priv);
-		walk_page_vma(vma, get_show_numa_ops(proc_priv), md);
+
+		if (!ptshare_hide_pt(vma, proc_priv->cred))
+			walk_page_vma(vma, get_show_numa_ops(proc_priv), md);
 		reacquire_rcu(proc_priv);
 	}
 

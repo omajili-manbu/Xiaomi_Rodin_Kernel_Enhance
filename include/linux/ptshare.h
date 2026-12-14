@@ -11,6 +11,7 @@
 
 struct mm_struct;
 struct mem_cgroup;
+struct cred;
 
 struct ptshare_desc {
 	/* The headless shadow MM for this domain */
@@ -41,6 +42,7 @@ int __ptshare_validate_mmap(struct file *file, unsigned long addr,
 vm_fault_t ptshare_handle_mm_fault(struct vm_fault *vmf);
 bool __ptshare_free_pte_range(struct mmu_gather *tlb, struct ptdesc *pt,
 			      unsigned long addr);
+bool __ptshare_hide_pt(struct vm_area_struct *vma, const struct cred *cred);
 
 /**
  * vma_is_ptshare_client - Check whether a VMA is a page table sharing client
@@ -181,10 +183,12 @@ static inline bool mm_shares_pagetables(const struct mm_struct *mm)
  *
  * Does nothing if @vma is not a client VMA. When the last client VMA of a
  * shadow VMA drops its reference, the shadow VMA and the page tables it
- * owns are freed.
+ * owns are freed. When the last client VMA of @vma->vm_mm is removed,
+ * @vma->vm_mm is detached from its sharing domain.
  *
- * Context: May sleep. Takes the shadow MM mmap_lock, so the caller must
- * not hold an rmap lock.
+ * Context: May sleep. The caller holds the mmap_lock of @vma->vm_mm for
+ * read or write. Takes the shadow MM mmap_lock, so the caller must not
+ * hold an rmap lock.
  */
 static inline void ptshare_put_vma(struct vm_area_struct *vma)
 {
@@ -476,6 +480,67 @@ static inline bool ptshare_free_pte_range(struct mmu_gather *tlb,
 	return __ptshare_free_pte_range(tlb, page_ptdesc(pte), addr);
 }
 
+/**
+ * ptshare_hide_pt - Check whether to hide a VMA's page tables from a reader
+ * @vma: The VMA about to be walked.
+ * @cred: The reader's credentials, using file->f_cred for procfs files so
+ *        a privileged reader cannot be used as a confused deputy, or
+ *        current_cred() for syscalls.
+ *
+ * The PMDs of a client VMA point to shared PTE tables owned by the shadow
+ * MM. The PTEs in those tables record faults from every sharing process, so
+ * their present, swap, and young bits reveal the accesses of other,
+ * possibly differently privileged, processes. Only readers with
+ * CAP_SYS_ADMIN or CAP_SYS_PTRACE, or who could see the file's state anyway
+ * (see can_do_mincore()), may walk the shared page tables. Others must get
+ * a fixed answer that does not depend on the shared PTEs.
+ *
+ * Each process can still tell whether its own access takes a fault, which
+ * depends on what other processes have touched. That is inherent to sharing
+ * page tables.
+ *
+ * Context: Process context, may sleep. The caller holds the mmap lock or the
+ * VMA lock.
+ * Return: true if the page tables of @vma must not be walked for @cred.
+ */
+static inline bool ptshare_hide_pt(struct vm_area_struct *vma,
+				   const struct cred *cred)
+{
+	if (likely(!vma_is_ptshare_client(vma)))
+		return false;
+
+	return __ptshare_hide_pt(vma, cred);
+}
+
+/**
+ * ptshare_pte_table_mappers - Count other client PMDs using a PTE table
+ * @vma: The VMA whose page tables are walked.
+ * @pmd: The PMD of @vma that points at the PTE table, with the table locked.
+ *
+ * A shared PTE table adds only one mapping (from the shadow VMA) to a
+ * page's mapcount for the whole domain, even when multiple client PMDs
+ * point at the table. Add the returned count to the mapcount smaps uses
+ * for such a page so Pss divides the page across all sharing mappings.
+ *
+ * Return: the number of other client PMDs pointing at the table, or 0 if
+ * @vma is not a client VMA or the table is not shared.
+ */
+static inline int ptshare_pte_table_mappers(struct vm_area_struct *vma,
+					    pmd_t *pmd)
+{
+	struct ptdesc *pt;
+
+	if (likely(!vma_is_ptshare_client(vma)))
+		return 0;
+	pt = page_ptdesc(pmd_page(pmdp_get(pmd)));
+
+	/*
+	 * Exclude one client PMD because the page's mapcount already includes
+	 * one mapping for the shared PTE table.
+	 */
+	return max(ptdesc_ptshare_count(pt) - 1, 0);
+}
+
 /* dup_mm() copies the parent's mm_struct: start outside any domain. */
 static inline void ptshare_mm_init(struct mm_struct *mm)
 {
@@ -620,6 +685,18 @@ static inline bool ptshare_free_pte_range(struct mmu_gather *tlb,
 					  pgtable_t pte, unsigned long addr)
 {
 	return false;
+}
+
+static inline bool ptshare_hide_pt(struct vm_area_struct *vma,
+				   const struct cred *cred)
+{
+	return false;
+}
+
+static inline int ptshare_pte_table_mappers(struct vm_area_struct *vma,
+					    pmd_t *pmd)
+{
+	return 0;
 }
 
 static inline void ptshare_mm_init(struct mm_struct *mm)

@@ -2360,6 +2360,12 @@ static int add_folio_for_migration(struct mm_struct *mm, const void __user *p,
 	addr = (unsigned long)untagged_addr_remote(mm, p);
 
 	vma = vma_lookup(mm, addr);
+
+	if (vma && ptshare_hide_pt(vma, current_cred())) {
+		mmap_read_unlock(mm);
+		return -ENOENT;
+	}
+
 	if (vma && vma_migratable(vma)) {
 		folio = folio_walk_start(&fw, vma, addr, FW_ZEROPAGE);
 		if (folio) {
@@ -2520,6 +2526,11 @@ static void do_pages_stat_array(struct mm_struct *mm, unsigned long nr_pages,
 		vma = vma_lookup(mm, addr);
 		if (!vma)
 			goto set_status;
+
+		if (ptshare_hide_pt(vma, current_cred())) {
+			err = -ENOENT;
+			goto set_status;
+		}
 
 		folio = folio_walk_start(&fw, vma, addr, FW_ZEROPAGE);
 		if (folio) {
