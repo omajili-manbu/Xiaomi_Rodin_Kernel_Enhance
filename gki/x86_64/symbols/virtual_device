@@ -57,6 +57,7 @@
   device_create_file
   device_remove_file
   device_set_wakeup_capable
+  device_wakeup_disable
   device_wakeup_enable
   _dev_info
   dev_kfree_skb_any_reason
@@ -65,6 +66,8 @@
   devm_kfree
   devm_kmalloc
   devm_request_threaded_irq
+  devm_rtc_allocate_device
+  __devm_rtc_register_device
   _dev_printk
   __dev_queue_xmit
   _dev_warn
@@ -94,14 +97,22 @@
   drm_atomic_helper_update_plane
   drm_compat_ioctl
   drm_connector_attach_encoder
+  drm_connector_cleanup
+  drm_connector_init
+  drm_connector_unregister
   __drm_dev_dbg
   drm_dev_printk
   drm_dev_register
+  drm_edid_connector_add_modes
+  drm_edid_connector_update
+  drm_edid_free
+  drm_edid_read_custom
   __drm_err
   drm_gem_mmap
   drm_gem_plane_helper_prepare_fb
   drm_helper_probe_single_connector_modes
   drm_ioctl
+  drm_kms_helper_hotplug_event
   drmm_kmalloc
   drmm_mode_config_init
   drm_mode_config_reset
@@ -110,7 +121,6 @@
   drm_poll
   drm_read
   drm_release
-  drm_set_preferred_mode
   dst_release
   ether_setup
   eth_mac_addr
@@ -318,6 +328,9 @@
   __rht_bucket_nested
   rht_bucket_nested
   rht_bucket_nested_insert
+  rtc_time64_to_tm
+  rtc_tm_to_time64
+  rtc_update_irq
   rtnl_is_locked
   rtnl_lock
   rtnl_unlock
@@ -466,6 +479,7 @@
   vmalloc_to_page
   vmemmap_base
   vzalloc_noprof
+  wait_for_completion_interruptible_timeout
   wait_for_completion_timeout
   __wake_up
   wake_up_process
@@ -496,7 +510,6 @@
   btbcm_set_bdaddr
   btbcm_setup_apple
   btbcm_setup_patchram
-  device_wakeup_disable
   disable_irq
   disable_irq_nosync
   dmi_check_system
@@ -857,11 +870,6 @@
 
 # required by rtc-test.ko
   add_timer
-  devm_rtc_allocate_device
-  __devm_rtc_register_device
-  rtc_time64_to_tm
-  rtc_tm_to_time64
-  rtc_update_irq
 
 # required by snd-aloop.ko
   devm_kstrdup
@@ -976,10 +984,7 @@
   __drm_atomic_helper_plane_duplicate_state
   drm_atomic_helper_plane_reset
   drm_connector_attach_edid_property
-  drm_connector_cleanup
-  drm_connector_init
   drm_connector_register
-  drm_connector_unregister
   drm_crtc_cleanup
   drm_crtc_init_with_planes
   drm_cvt_mode
@@ -990,10 +995,6 @@
   drm_dev_get
   drm_dev_put
   drm_dev_unplug
-  drm_edid_connector_add_modes
-  drm_edid_connector_update
-  drm_edid_free
-  drm_edid_read_custom
   drm_event_reserve_init
   drm_framebuffer_init
   drm_gem_create_mmap_offset
@@ -1032,7 +1033,6 @@
   drm_gem_vm_open
   drm_helper_hpd_irq_event
   drm_helper_mode_fill_fb_struct
-  drm_kms_helper_hotplug_event
   drmm_kfree
   drm_mm_init
   drm_mm_insert_node_in_range
@@ -1044,6 +1044,7 @@
   __drm_printfn_seq_file
   __drm_puts_seq_file
   drm_send_event
+  drm_set_preferred_mode
   drm_simple_encoder_init
   drm_syncobj_add_point
   drm_syncobj_find
@@ -1202,6 +1203,16 @@
   nvdimm_bus_unregister
   nvdimm_pmem_region_create
 
+# required by virtio_rtc.ko
+  __devm_add_action
+  get_device_system_crosststamp
+  ktime_get_clock_ts64
+  ktime_get_snapshot
+  ns_to_timespec64
+  ptp_clock_register
+  ptp_clock_unregister
+  wait_for_completion_interruptible
+
 # required by virtio_snd.ko
   snd_card_free
   snd_card_new
@@ -1209,7 +1220,6 @@
   snd_jack_report
   snd_pcm_add_chmap_ctls
   snd_pcm_lib_ioctl
-  wait_for_completion_interruptible_timeout
 
 # required by vivid.ko
   cec_get_edid_phys_addr
@@ -1286,6 +1296,10 @@
   vb2_vmalloc_memops
 
 # required by vkms.ko
+  configfs_register_subsystem
+  configfs_unregister_subsystem
+  config_group_init
+  config_group_init_type_name
   __devm_drm_dev_alloc
   devres_open_group
   devres_release_group
@@ -1343,12 +1357,15 @@
   hrtimer_cb_get_time
   hrtimer_forward
   kfree_const
+  krealloc_node_align_noprof
   kstrdup_const
+  kstrtobool
+  kstrtouint
   __xa_alloc
   xa_destroy
   xa_erase
   xa_find
   xa_find_after
 
-# required by zram.ko
+# preserved by --additions-only
   LZ4_decompress_safe_usingDict

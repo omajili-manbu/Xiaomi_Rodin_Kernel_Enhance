@@ -461,7 +461,9 @@
   devm_clk_hw_register
   devm_clk_put
   devm_devfreq_add_device
+  devm_devfreq_register_notifier
   devm_devfreq_remove_device
+  devm_devfreq_unregister_notifier
   devm_device_add_group
   devm_drm_bridge_add
   __devm_drm_bridge_alloc
@@ -1524,6 +1526,7 @@
   kthread_mod_delayed_work
   kthread_park
   kthread_parkme
+  kthread_queue_delayed_work
   kthread_queue_work
   kthread_set_per_cpu
   kthread_should_park
@@ -1717,6 +1720,7 @@
   netif_rx
   netif_tx_wake_queue
   netlink_broadcast_filtered
+  netlink_capable
   __netlink_kernel_create
   netlink_kernel_release
   netlink_register_notifier
@@ -2340,6 +2344,7 @@
   set_user_nice
   sg_alloc_table
   sg_alloc_table_from_pages_segment
+  sg_copy_to_buffer
   sg_free_table
   sg_init_one
   sg_init_table
@@ -2785,6 +2790,7 @@
   __traceiter_cma_alloc_finish
   __traceiter_cma_alloc_start
   __traceiter_cpu_idle
+  __traceiter_devfreq_frequency
   __traceiter_device_pm_callback_end
   __traceiter_device_pm_callback_start
   __traceiter_gpu_mem_total
@@ -2951,6 +2957,7 @@
   __tracepoint_cma_alloc_finish
   __tracepoint_cma_alloc_start
   __tracepoint_cpu_idle
+  __tracepoint_devfreq_frequency
   __tracepoint_device_pm_callback_end
   __tracepoint_device_pm_callback_start
   __tracepoint_gpu_mem_total
@@ -3223,6 +3230,7 @@
   virtqueue_kick
   virtqueue_kick_prepare
   virtqueue_notify
+  __vmalloc_noprof
   vmalloc_noprof
   vmalloc_nr_pages
   vmalloc_to_page
@@ -3323,6 +3331,8 @@
   zs_malloc
   zs_obj_read_begin
   zs_obj_read_end
+  zs_obj_read_sg_begin
+  zs_obj_read_sg_end
   zs_obj_write
   zs_pool_stats
   zstd_cctx_workspace_bound

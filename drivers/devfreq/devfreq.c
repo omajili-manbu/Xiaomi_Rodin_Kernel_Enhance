@@ -32,6 +32,7 @@
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/devfreq.h>
+EXPORT_TRACEPOINT_SYMBOL_GPL(devfreq_frequency);
 
 #define IS_SUPPORTED_FLAG(f, name) ((f & DEVFREQ_GOV_FLAG_##name) ? true : false)
 #define IS_SUPPORTED_ATTR(f, name) ((f & DEVFREQ_GOV_ATTR_##name) ? true : false)

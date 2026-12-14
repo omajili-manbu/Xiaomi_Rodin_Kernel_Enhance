@@ -25,6 +25,7 @@
   _dev_warn
   disable_percpu_irq
   dma_buf_export
+  dma_buf_put
   dma_heap_add
   dma_heap_get_dev
   dma_heap_get_name
@@ -181,6 +182,12 @@
   __pkvm_load_el2_module
   __pkvm_register_el2_call
 
+# required by system_heap.ko
+  dma_map_page_attrs
+  dma_unmap_page_attrs
+  kvfree
+  __kvmalloc_node_noprof
+
 # required by trusty-core.ko
   atomic_notifier_call_chain
   bpf_trace_run3
@@ -231,7 +238,6 @@
   dma_buf_detach
   dma_buf_get
   dma_buf_map_attachment_unlocked
-  dma_buf_put
   dma_buf_unmap_attachment_unlocked
   finish_wait
   idr_alloc

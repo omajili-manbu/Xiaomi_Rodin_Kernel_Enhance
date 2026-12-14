@@ -526,6 +526,8 @@
   __traceiter_android_rvh_blk_mq_get_tag
   __tracepoint_android_rvh_io_schedule_prepare
   __traceiter_android_rvh_io_schedule_prepare
+  __traceiter_android_vh_freeze_whether_wake
+  __tracepoint_android_vh_freeze_whether_wake
   blk_mq_queue_inflight
   scsi_device_from_queue
   blk_mq_quiesce_queue_nowait

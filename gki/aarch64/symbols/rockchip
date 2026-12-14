@@ -214,6 +214,7 @@
   devm_gpiod_get_index_optional
   devm_gpiod_get_optional
   devm_gpio_request_one
+  devm_hwrng_register
   devm_iio_channel_get
   devm_iio_device_alloc
   __devm_iio_device_register
@@ -1198,6 +1199,7 @@
   sg_nents_for_len
   sg_pcopy_from_buffer
   sg_pcopy_to_buffer
+  sha1
   shrinker_alloc
   shrinker_register
   simple_attr_open
@@ -2501,6 +2503,9 @@
   v4l2_src_change_event_subscribe
   vb2_fop_read
 
+# required by rockchip-rng.ko
+  devm_of_iomap
+
 # required by rockchip_bus.ko
   cpu_topology
 
@@ -2785,6 +2790,7 @@
 
 # required by sdhci-of-dwcmshc.ko
   dma_get_required_mask
+  mmc_get_ext_csd
   sdhci_adma_write_desc
   sdhci_enable_v4_mode
   sdhci_end_tuning
@@ -3268,6 +3274,7 @@
 
 # required by video_rkcif.ko
   arch_timer_read_counter
+  devm_gpiod_put
   media_entity_setup_link
   work_busy
 

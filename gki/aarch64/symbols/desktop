@@ -10,6 +10,7 @@
   __alloc_skb
   alloc_workqueue_noprof
   alt_cb_patch_nops
+  android_rvh_probe_register
   anon_inode_getfd
   arc4_crypt
   arc4_setkey
@@ -19,6 +20,7 @@
   arm64_use_ng_mappings
   __arm_smccc_smc
   autoremove_wake_function
+  available_idle_cpu
   backlight_device_register
   backlight_device_unregister
   bcmp
@@ -142,18 +144,25 @@
   __const_udelay
   consume_skb
   __copy_overflow
+  __cpu_active_mask
   cpu_bit_bitmap
+  cpu_busy_with_softirqs
   cpufreq_cpu_get_raw
   cpufreq_generic_frequency_table_verify
   cpufreq_get_driver_data
   cpufreq_register_driver
   cpufreq_unregister_driver
+  __cpuhp_remove_state
+  __cpuhp_setup_state
   cpu_latency_qos_add_request
   cpu_latency_qos_remove_request
   cpu_latency_qos_update_request
   __cpu_online_mask
   __cpu_possible_mask
   __cpu_present_mask
+  cpu_scale
+  cpus_read_lock
+  cpus_read_unlock
   crc32_be
   crc32_le
   crc8
@@ -723,6 +732,7 @@
   hid_driver_suspend
   hid_parse_report
   hid_safe_input_report
+  housekeeping_cpumask
   hrtimer_active
   hrtimer_cancel
   hrtimer_cb_get_time
@@ -1578,6 +1588,8 @@
   sprintf
   sscanf
   __stack_chk_fail
+  static_key_disable
+  static_key_enable
   static_key_slow_dec
   static_key_slow_inc
   strcasecmp
@@ -1647,6 +1659,9 @@
   trace_event_raw_init
   trace_event_reg
   trace_handle_return
+  __traceiter_android_rvh_find_lowest_rq
+  __traceiter_android_rvh_get_nohz_timer_target
+  __traceiter_android_rvh_select_task_rq_rt
   __traceiter_gpu_mem_total
   __traceiter_rwmmio_post_read
   __traceiter_rwmmio_post_write
@@ -1654,6 +1669,9 @@
   __traceiter_rwmmio_write
   __traceiter_sched_set_state_tp
   trace_output_call
+  __tracepoint_android_rvh_find_lowest_rq
+  __tracepoint_android_rvh_get_nohz_timer_target
+  __tracepoint_android_rvh_select_task_rq_rt
   __tracepoint_gpu_mem_total
   __tracepoint_rwmmio_post_read
   __tracepoint_rwmmio_post_write
@@ -1717,6 +1735,7 @@
   uart_get_baud_rate
   uart_get_divisor
   uart_update_timeout
+  uclamp_eff_value
   ucsi_create
   ucsi_destroy
   ucsi_get_drvdata

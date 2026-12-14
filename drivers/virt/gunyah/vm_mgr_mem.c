@@ -6,6 +6,7 @@
 #define pr_fmt(fmt) "gunyah_vm_mgr: " fmt
 
 #include <asm/gunyah.h>
+#include <linux/cred.h>
 #include <linux/falloc.h>
 #include <linux/mm.h>
 #include <linux/pagemap.h>
@@ -849,6 +850,7 @@ static int gunyah_vm_punch_fw_hole(struct gunyah_vm *ghvm)
 	struct vm_area_struct *vma;
 	unsigned long uaddr, end;
 	struct file *file;
+	const struct cred *old_cred;
 	u64 offset;
 	loff_t foffset;
 	int ret;
@@ -901,8 +903,14 @@ static int gunyah_vm_punch_fw_hole(struct gunyah_vm *ghvm)
 		  (uaddr - vma->vm_start);
 	mmap_read_unlock(ghvm->mm_s);
 
+	/*
+	 * The reclaim may run from a kworker. Use the backing file opener's
+	 * credentials so the write-permission check matches the original mapping.
+	 */
+	old_cred = override_creds(file->f_cred);
 	ret = vfs_fallocate(file, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
 			    foffset, ghvm->fw.config.size);
+	revert_creds(old_cred);
 	fput(file);
 
 	return ret;

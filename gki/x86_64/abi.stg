@@ -262954,6 +262954,52 @@ enumeration {
   }
 }
 enumeration {
+  id: 0xce99e6fa
+  name: "hk_type"
+  definition {
+    underlying_type_id: 0x4585663f
+    enumerator {
+      name: "HK_TYPE_DOMAIN"
+    }
+    enumerator {
+      name: "HK_TYPE_MANAGED_IRQ"
+      value: 1
+    }
+    enumerator {
+      name: "HK_TYPE_KERNEL_NOISE"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_MAX"
+      value: 3
+    }
+    enumerator {
+      name: "HK_TYPE_TICK"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_TIMER"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_RCU"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_MISC"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_WQ"
+      value: 2
+    }
+    enumerator {
+      name: "HK_TYPE_KTHREAD"
+      value: 2
+    }
+  }
+}
+enumeration {
   id: 0xe4e7efc2
   name: "hprobe_state"
   definition {
@@ -272177,6 +272223,24 @@ enumeration {
   }
 }
 enumeration {
+  id: 0x44891609
+  name: "uclamp_id"
+  definition {
+    underlying_type_id: 0x4585663f
+    enumerator {
+      name: "UCLAMP_MIN"
+    }
+    enumerator {
+      name: "UCLAMP_MAX"
+      value: 1
+    }
+    enumerator {
+      name: "UCLAMP_CNT"
+      value: 2
+    }
+  }
+}
+enumeration {
   id: 0x74c27986
   name: "uprobe_task_state"
   definition {
@@ -274379,6 +274443,11 @@ function {
   parameter_id: 0x1330389b
   parameter_id: 0x18bd6530
   parameter_id: 0xf435685e
+}
+function {
+  id: 0x10689f5d
+  return_type_id: 0x48b5725f
+  parameter_id: 0x03c33b38
 }
 function {
   id: 0x106abb3d
@@ -282515,6 +282584,11 @@ function {
   parameter_id: 0x28ddd932
 }
 function {
+  id: 0x2864f998
+  return_type_id: 0x33756485
+  parameter_id: 0x6720d32f
+}
+function {
   id: 0x2865513d
   return_type_id: 0x2b8f13b3
   parameter_id: 0x116785ed
@@ -283090,6 +283164,12 @@ function {
   parameter_id: 0x391f15ea
   parameter_id: 0x33756485
   parameter_id: 0x33756485
+}
+function {
+  id: 0x37f8837e
+  return_type_id: 0x33756485
+  parameter_id: 0x1d19a9d5
+  parameter_id: 0x44891609
 }
 function {
   id: 0x3842a55f
@@ -285163,6 +285243,11 @@ function {
   return_type_id: 0x054f691a
   parameter_id: 0x054f691a
   parameter_id: 0xf1a6dfed
+}
+function {
+  id: 0x6a3e5f1f
+  return_type_id: 0x310ec01d
+  parameter_id: 0xce99e6fa
 }
 function {
   id: 0x6a9df39e
@@ -296911,6 +296996,16 @@ function {
   parameter_id: 0x3e0d8696
 }
 function {
+  id: 0x9bc391f6
+  return_type_id: 0x6720d32f
+  parameter_id: 0x18bd6530
+  parameter_id: 0x1d19a9d5
+  parameter_id: 0x6720d32f
+  parameter_id: 0x6720d32f
+  parameter_id: 0x6720d32f
+  parameter_id: 0x13580d6c
+}
+function {
   id: 0x9bc482f2
   return_type_id: 0x6720d32f
   parameter_id: 0x19118777
@@ -297250,6 +297345,16 @@ function {
   parameter_id: 0x1323af5e
 }
 function {
+  id: 0x9bdc60c3
+  return_type_id: 0x6720d32f
+  parameter_id: 0x18bd6530
+  parameter_id: 0x1d19a9d5
+  parameter_id: 0x1d19a9d5
+  parameter_id: 0x38fa32ef
+  parameter_id: 0x6720d32f
+  parameter_id: 0x13580d6c
+}
+function {
   id: 0x9bdc70e1
   return_type_id: 0x6720d32f
   parameter_id: 0x18ea6ae3
@@ -297390,6 +297495,13 @@ function {
   parameter_id: 0x1b2ca025
   parameter_id: 0x2a670b41
   parameter_id: 0x1c898f28
+}
+function {
+  id: 0x9be6a9ad
+  return_type_id: 0x6720d32f
+  parameter_id: 0x18bd6530
+  parameter_id: 0x13580d6c
+  parameter_id: 0x11cfee5a
 }
 function {
   id: 0x9bef2403
@@ -306283,6 +306395,15 @@ elf_symbol {
   full_name: "__copy_overflow"
 }
 elf_symbol {
+  id: 0xe495eb53
+  name: "__cpu_active_mask"
+  is_defined: true
+  symbol_type: OBJECT
+  crc: 0x4e994f70
+  type_id: 0xc9a82d21
+  full_name: "__cpu_active_mask"
+}
+elf_symbol {
   id: 0xceb7517f
   name: "__cpu_online_mask"
   is_defined: true
@@ -308389,6 +308510,24 @@ elf_symbol {
   full_name: "__trace_trigger_soft_disabled"
 }
 elf_symbol {
+  id: 0x8bd49e8e
+  name: "__traceiter_android_rvh_find_lowest_rq"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x0203776b
+  type_id: 0x9bdc60c3
+  full_name: "__traceiter_android_rvh_find_lowest_rq"
+}
+elf_symbol {
+  id: 0xa23fdad4
+  name: "__traceiter_android_rvh_get_nohz_timer_target"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x4e80d3ee
+  type_id: 0x9be6a9ad
+  full_name: "__traceiter_android_rvh_get_nohz_timer_target"
+}
+elf_symbol {
   id: 0x72c43156
   name: "__traceiter_android_rvh_iommu_limit_align_shift"
   is_defined: true
@@ -308396,6 +308535,15 @@ elf_symbol {
   crc: 0x83332a1b
   type_id: 0x9b5d6db7
   full_name: "__traceiter_android_rvh_iommu_limit_align_shift"
+}
+elf_symbol {
+  id: 0x4c24a4be
+  name: "__traceiter_android_rvh_select_task_rq_rt"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0xb59c280d
+  type_id: 0x9bc391f6
+  full_name: "__traceiter_android_rvh_select_task_rq_rt"
 }
 elf_symbol {
   id: 0xb66d0427
@@ -308497,6 +308645,24 @@ elf_symbol {
   full_name: "__traceiter_xdp_exception"
 }
 elf_symbol {
+  id: 0x1a0c7568
+  name: "__tracepoint_android_rvh_find_lowest_rq"
+  is_defined: true
+  symbol_type: OBJECT
+  crc: 0x61680fb7
+  type_id: 0x18ccbd2c
+  full_name: "__tracepoint_android_rvh_find_lowest_rq"
+}
+elf_symbol {
+  id: 0x555d2f3e
+  name: "__tracepoint_android_rvh_get_nohz_timer_target"
+  is_defined: true
+  symbol_type: OBJECT
+  crc: 0x61680fb7
+  type_id: 0x18ccbd2c
+  full_name: "__tracepoint_android_rvh_get_nohz_timer_target"
+}
+elf_symbol {
   id: 0x693af5b0
   name: "__tracepoint_android_rvh_iommu_limit_align_shift"
   is_defined: true
@@ -308504,6 +308670,15 @@ elf_symbol {
   crc: 0xcce634d7
   type_id: 0x18ccbd2c
   full_name: "__tracepoint_android_rvh_iommu_limit_align_shift"
+}
+elf_symbol {
+  id: 0xec4d6758
+  name: "__tracepoint_android_rvh_select_task_rq_rt"
+  is_defined: true
+  symbol_type: OBJECT
+  crc: 0x61680fb7
+  type_id: 0x18ccbd2c
+  full_name: "__tracepoint_android_rvh_select_task_rq_rt"
 }
 elf_symbol {
   id: 0xc39d52cd
@@ -310468,6 +310643,15 @@ elf_symbol {
   full_name: "arc4_setkey"
 }
 elf_symbol {
+  id: 0xc8d3f513
+  name: "arch_scale_cpu_capacity"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x4685cf55
+  type_id: 0x2864f998
+  full_name: "arch_scale_cpu_capacity"
+}
+elf_symbol {
   id: 0x63222d62
   name: "arch_set_max_freq_ratio"
   is_defined: true
@@ -310520,6 +310704,15 @@ elf_symbol {
   crc: 0x3996d252
   type_id: 0x1402b86b
   full_name: "auxiliary_driver_unregister"
+}
+elf_symbol {
+  id: 0x1abdc14f
+  name: "available_idle_cpu"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0xd0590b11
+  type_id: 0x8448d7e4
+  full_name: "available_idle_cpu"
 }
 elf_symbol {
   id: 0x0760f21e
@@ -312349,6 +312542,15 @@ elf_symbol {
   crc: 0x6bbc9298
   type_id: 0xd0d5f663
   full_name: "cpu_bit_bitmap"
+}
+elf_symbol {
+  id: 0xb8669175
+  name: "cpu_busy_with_softirqs"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0xf4b631ce
+  type_id: 0xe76c6fcf
+  full_name: "cpu_busy_with_softirqs"
 }
 elf_symbol {
   id: 0xd5fe35a4
@@ -321601,6 +321803,15 @@ elf_symbol {
   full_name: "hmm_range_fault"
 }
 elf_symbol {
+  id: 0xd7ecf501
+  name: "housekeeping_cpumask"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x19016bc7
+  type_id: 0x6a3e5f1f
+  full_name: "housekeeping_cpumask"
+}
+elf_symbol {
   id: 0x86e16775
   name: "hrtimer_active"
   is_defined: true
@@ -324485,6 +324696,15 @@ elf_symbol {
   crc: 0x146fb171
   type_id: 0x56b7c48c
   full_name: "ktime_get_seconds"
+}
+elf_symbol {
+  id: 0x01b49a38
+  name: "ktime_get_snapshot"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x5ec75227
+  type_id: 0x10689f5d
+  full_name: "ktime_get_snapshot"
 }
 elf_symbol {
   id: 0xbe2a589c
@@ -335674,6 +335894,24 @@ elf_symbol {
   full_name: "start_tty"
 }
 elf_symbol {
+  id: 0xc24d49e4
+  name: "static_key_disable"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x8bb63d96
+  type_id: 0x1b3aea40
+  full_name: "static_key_disable"
+}
+elf_symbol {
+  id: 0x8ac195eb
+  name: "static_key_enable"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0x8bb63d96
+  type_id: 0x1b3aea40
+  full_name: "static_key_enable"
+}
+elf_symbol {
   id: 0xd09568e0
   name: "static_key_slow_dec"
   is_defined: true
@@ -338242,6 +338480,15 @@ elf_symbol {
   crc: 0x52d30e33
   type_id: 0x9dad0630
   full_name: "uart_read_port_properties"
+}
+elf_symbol {
+  id: 0x169dc8fd
+  name: "uclamp_eff_value"
+  is_defined: true
+  symbol_type: FUNCTION
+  crc: 0xb8d68e18
+  type_id: 0x37f8837e
+  full_name: "uclamp_eff_value"
 }
 elf_symbol {
   id: 0x532c59b8
@@ -342378,6 +342625,7 @@ interface {
   symbol_id: 0x6ffa6a33
   symbol_id: 0xac1ff1ce
   symbol_id: 0xba429af2
+  symbol_id: 0xe495eb53
   symbol_id: 0xceb7517f
   symbol_id: 0xe8be269c
   symbol_id: 0x4580056d
@@ -342614,7 +342862,10 @@ interface {
   symbol_id: 0x461d89bb
   symbol_id: 0x02f9982e
   symbol_id: 0xa5905957
+  symbol_id: 0x8bd49e8e
+  symbol_id: 0xa23fdad4
   symbol_id: 0x72c43156
+  symbol_id: 0x4c24a4be
   symbol_id: 0xb66d0427
   symbol_id: 0xa14b62e2
   symbol_id: 0x92373f85
@@ -342626,7 +342877,10 @@ interface {
   symbol_id: 0x0d6e6436
   symbol_id: 0x65ce4e87
   symbol_id: 0xb3150ce0
+  symbol_id: 0x1a0c7568
+  symbol_id: 0x555d2f3e
   symbol_id: 0x693af5b0
+  symbol_id: 0xec4d6758
   symbol_id: 0xc39d52cd
   symbol_id: 0x4ce07004
   symbol_id: 0xb2d6f207
@@ -342845,12 +343099,14 @@ interface {
   symbol_id: 0x95eaf556
   symbol_id: 0x520c1997
   symbol_id: 0x2d3715da
+  symbol_id: 0xc8d3f513
   symbol_id: 0x63222d62
   symbol_id: 0x3beebbde
   symbol_id: 0x24064426
   symbol_id: 0x82786c66
   symbol_id: 0xe1180b7a
   symbol_id: 0xd772fde3
+  symbol_id: 0x1abdc14f
   symbol_id: 0x0760f21e
   symbol_id: 0x0bd7f049
   symbol_id: 0x8814eddf
@@ -343055,6 +343311,7 @@ interface {
   symbol_id: 0xc1167624
   symbol_id: 0x46061653
   symbol_id: 0x962b6a68
+  symbol_id: 0xb8669175
   symbol_id: 0xd5fe35a4
   symbol_id: 0x4cccb4b2
   symbol_id: 0x47103706
@@ -344080,6 +344337,7 @@ interface {
   symbol_id: 0x798abfaf
   symbol_id: 0x6e37f09d
   symbol_id: 0x4c0fc3cf
+  symbol_id: 0xd7ecf501
   symbol_id: 0x86e16775
   symbol_id: 0x66b7fd66
   symbol_id: 0xedb14db4
@@ -344399,6 +344657,7 @@ interface {
   symbol_id: 0xa662e905
   symbol_id: 0xc78c2710
   symbol_id: 0x0614b92e
+  symbol_id: 0x01b49a38
   symbol_id: 0xbe2a589c
   symbol_id: 0xf03cc7d6
   symbol_id: 0x6b9f4e08
@@ -345641,6 +345900,8 @@ interface {
   symbol_id: 0x2c7eedb1
   symbol_id: 0xf0ca1a39
   symbol_id: 0x3665a749
+  symbol_id: 0xc24d49e4
+  symbol_id: 0x8ac195eb
   symbol_id: 0xd09568e0
   symbol_id: 0xe4a0e986
   symbol_id: 0xa11350be
@@ -345926,6 +346187,7 @@ interface {
   symbol_id: 0xf3894058
   symbol_id: 0x008276ec
   symbol_id: 0xb56e6dcc
+  symbol_id: 0x169dc8fd
   symbol_id: 0x532c59b8
   symbol_id: 0x61e25d6a
   symbol_id: 0xf545666a

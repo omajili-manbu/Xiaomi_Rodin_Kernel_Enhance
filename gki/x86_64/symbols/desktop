@@ -117,6 +117,7 @@
   anon_inode_getfd
   arc4_crypt
   arc4_setkey
+  arch_scale_cpu_capacity
   arch_set_max_freq_ratio
   _atomic_dec_and_lock
   atomic_notifier_chain_register
@@ -126,6 +127,7 @@
   auxiliary_device_init
   __auxiliary_driver_register
   auxiliary_driver_unregister
+  available_idle_cpu
   backlight_device_get_by_name
   backlight_device_register
   backlight_device_unregister
@@ -333,7 +335,9 @@
   _copy_to_iter
   _copy_to_user
   cppc_get_perf_caps
+  __cpu_active_mask
   cpu_bit_bitmap
+  cpu_busy_with_softirqs
   cpu_core_map
   cpu_die_map
   cpufreq_cpu_get
@@ -1396,6 +1400,7 @@
   hid_safe_input_report
   hid_unregister_driver
   hmm_range_fault
+  housekeeping_cpumask
   hrtimer_active
   hrtimer_cancel
   hrtimer_cb_get_time
@@ -3041,6 +3046,8 @@
   sscanf
   __stack_chk_fail
   start_tty
+  static_key_disable
+  static_key_enable
   static_key_slow_dec
   static_key_slow_inc
   stop_tty
@@ -3185,7 +3192,10 @@
   trace_event_raw_init
   trace_event_reg
   trace_handle_return
+  __traceiter_android_rvh_find_lowest_rq
+  __traceiter_android_rvh_get_nohz_timer_target
   __traceiter_android_rvh_iommu_limit_align_shift
+  __traceiter_android_rvh_select_task_rq_rt
   __traceiter_android_vh_ttm_pool_alloc_max_page_order
   __traceiter_android_vh_ttm_pool_alloc_page_flags
   __traceiter_gpu_mem_total
@@ -3197,7 +3207,10 @@
   __traceiter_write_msr
   __traceiter_xdp_exception
   trace_output_call
+  __tracepoint_android_rvh_find_lowest_rq
+  __tracepoint_android_rvh_get_nohz_timer_target
   __tracepoint_android_rvh_iommu_limit_align_shift
+  __tracepoint_android_rvh_select_task_rq_rt
   __tracepoint_android_vh_ttm_pool_alloc_max_page_order
   __tracepoint_android_vh_ttm_pool_alloc_page_flags
   __tracepoint_gpu_mem_total
@@ -3361,6 +3374,7 @@
   typec_unregister_plug
   typec_unregister_port
   uart_read_port_properties
+  uclamp_eff_value
   ucs2_strnlen
   ucsi_create
   ucsi_destroy

@@ -69,7 +69,7 @@ impl kernel::miscdevice::MiscDevice for WrapFdDevice {
                 let user_slice = UserSlice::new(UserPtr::from_addr(arg), _IOC_SIZE(cmd));
                 let wrap_args = user_slice.reader().read::<uapi::wrapfd_wrap>()?;
 
-                Ok(WrapfdDevFile::wrap_file(&wrap_args)? as isize)
+                Ok(WrapfdDevFile::wrap_file(&wrap_args, true)? as isize)
             }
             uapi::WRAPFD_DEV_IOC_ADD_MONITOR => {
                 let user_slice = UserSlice::new(UserPtr::from_addr(arg), _IOC_SIZE(cmd));
@@ -107,7 +107,7 @@ impl kernel::miscdevice::MiscDevice for WrapFdDevice {
 }
 
 impl WrapfdDevFile {
-    fn wrap_file(args: &uapi::wrapfd_wrap) -> Result<u32> {
+    fn wrap_file(args: &uapi::wrapfd_wrap, make_inode: bool) -> Result<u32> {
         if (args.prot & !(bindings::PROT_READ | bindings::PROT_WRITE)) != 0 {
             return Err(EINVAL);
         }
@@ -122,7 +122,8 @@ impl WrapfdDevFile {
         // failed.
         let close_on_exec = unsafe { bindings::get_close_on_exec(args.fd) };
 
-        let wrap: Pin<KBox<Wrap>> = KBox::pin_init(Wrap::new(close_on_exec), GFP_KERNEL)?;
+        let wrap: Pin<KBox<Wrap>> =
+            KBox::pin_init(Wrap::new(close_on_exec, make_inode), GFP_KERNEL)?;
 
         DmaBufContent::publish_wrap(wrap, content, close_on_exec, false)
             .map_err(|(err, _content)| err)
@@ -333,7 +334,7 @@ unsafe extern "C" fn create_wrapfd(
         reserved: 0,
     };
 
-    match WrapfdDevFile::wrap_file(&args) {
+    match WrapfdDevFile::wrap_file(&args, false) {
         Ok(wrapfd) => wrapfd as kernel::ffi::c_int,
         Err(err) => err.to_errno(),
     }
