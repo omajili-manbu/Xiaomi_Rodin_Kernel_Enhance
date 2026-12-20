@@ -66,3 +66,7 @@ type 'struct vm_area_struct' changed
 type 'struct dw_pcie_rp' changed
   member 'union { bool keep_rp_msi_en:1; unsigned char __kabi_ignored1; }' was added
 
+2 function symbol(s) removed
+  'void usb_mon_deregister()'
+  'int usb_mon_register(const struct usb_mon_operations*)'
+

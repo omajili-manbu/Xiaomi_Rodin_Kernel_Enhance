@@ -418,6 +418,13 @@ static void swap_writepage_bdev_sync(struct folio *folio,
 {
 	struct bio_vec bv;
 	struct bio bio;
+	bool written = false;
+
+	trace_android_rvh_swap_writepage_bdev_sync(sis->bdev,
+		swap_folio_sector(folio) + get_start_sect(sis->bdev),
+		&folio->page, &written);
+	if (written)
+		return;
 
 	bio_init(&bio, sis->bdev, &bv, 1, REQ_OP_WRITE | REQ_SWAP);
 	bio.bi_iter.bi_sector = swap_folio_sector(folio);

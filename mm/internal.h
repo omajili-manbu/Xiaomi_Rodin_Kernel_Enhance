@@ -444,6 +444,7 @@ void folio_rotate_reclaimable(struct folio *folio);
 bool __folio_end_writeback(struct folio *folio);
 void deactivate_file_folio(struct folio *folio);
 void folio_activate(struct folio *folio);
+bool madvise_free_try_prepare_folio(struct folio *folio, int nr_mappings);
 
 void free_pgtables(struct mmu_gather *tlb, struct ma_state *mas,
 		   struct vm_area_struct *start_vma, unsigned long floor,
@@ -1741,5 +1742,8 @@ static inline void mod_lruvec_state_memcg_only(struct lruvec *lruvec,
 {
 }
 #endif /* CONFIG_MEMCG */
+
+/* mmap_lock.c */
+void mmdrop_async(struct mm_struct *mm);
 
 #endif	/* __MM_INTERNAL_H */

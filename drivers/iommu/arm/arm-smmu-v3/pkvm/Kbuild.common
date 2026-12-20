@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0
+subdir-ccflags-y += -I$(srctree)/drivers/iommu/arm/arm-smmu-v3/pkvm/
+
+smmu-hyp-src := $(srctree)/drivers/iommu/arm/arm-smmu-v3
+hyp-obj-y += $(addprefix $(smmu-hyp-prefix), \
+	arm-smmu-v3-common-lib.o \
+	io-pgtable-arm-hyp.o \
+	io-pgtable-arm.o \
+	arm-smmu-v3-lib-hyp.o)
+
+$(obj)/$(smmu-hyp-prefix)arm-smmu-v3-common-lib.nvhe.o: \
+		$(smmu-hyp-src)/arm-smmu-v3-common-lib.c FORCE
+	$(call if_changed_rule,cc_o_c)
+$(obj)/$(smmu-hyp-prefix)io-pgtable-arm-hyp.nvhe.o: \
+		$(smmu-hyp-src)/pkvm/io-pgtable-arm-hyp.c FORCE
+	$(call if_changed_rule,cc_o_c)
+$(obj)/$(smmu-hyp-prefix)io-pgtable-arm.nvhe.o: \
+		$(srctree)/drivers/iommu/io-pgtable-arm.c FORCE
+	$(call if_changed_rule,cc_o_c)
+$(obj)/$(smmu-hyp-prefix)arm-smmu-v3-lib-hyp.nvhe.o: \
+		$(smmu-hyp-src)/pkvm/arm-smmu-v3-lib-hyp.c FORCE
+	$(call if_changed_rule,cc_o_c)

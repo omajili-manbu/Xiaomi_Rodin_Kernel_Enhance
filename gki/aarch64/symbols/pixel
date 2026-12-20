@@ -1966,6 +1966,7 @@
   phy_power_on
   phy_set_mode_ext
   phy_set_speed
+  phy_validate
   pidfd_get_task
   pid_task
   pinconf_generic_dt_free_map
@@ -3212,6 +3213,9 @@
   vb2_wait_for_all_buffers
   vendor_data_pad
   verify_pkcs7_signature
+  vfio_platform_region_ioaddr
+  __vfio_platform_register_reset
+  vfio_platform_unregister_reset
   vfree
   video_devdata
   video_device_alloc

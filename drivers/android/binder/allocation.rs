@@ -9,7 +9,11 @@ use kernel::{
     bindings,
     fs::file::{File, FileDescriptorReservation},
     prelude::*,
-    sync::{aref::ARef, Arc},
+    sync::{
+        aref::ARef,
+        atomic::{atomic_load, Relaxed},
+        Arc,
+    },
     transmute::{AsBytes, FromBytes},
     uaccess::UserSliceReader,
     uapi,
@@ -181,6 +185,13 @@ impl Allocation {
         buffer_offset: usize,
         close_on_free: bool,
     ) -> Result {
+        // SAFETY: `file` is valid and any concurrent `f_op` writes are atomic.
+        let f_op = unsafe { atomic_load(&raw mut (*file.as_ptr()).f_op, Relaxed) };
+        if core::ptr::eq(f_op, &crate::rust_binder_fops.0) {
+            // Binder FD transfers are not allowed.
+            return Err(EINVAL);
+        }
+
         self.get_or_init_info().file_list.files_to_translate.push(
             FileEntry {
                 file,
@@ -249,8 +260,6 @@ impl Drop for Allocation {
         if !self.free_on_drop {
             return;
         }
-
-        crate::trace::trace_transaction_failed_buffer_release(self.debug_id);
 
         if let Some(mut info) = self.allocation_info.take() {
             if let Some(oneway_node) = info.oneway_node.as_ref() {
@@ -324,6 +333,12 @@ impl core::ops::Deref for NewAllocation {
 impl core::ops::DerefMut for NewAllocation {
     fn deref_mut(&mut self) -> &mut Allocation {
         &mut self.0
+    }
+}
+
+impl Drop for NewAllocation {
+    fn drop(&mut self) {
+        crate::trace::trace_transaction_failed_buffer_release(self.debug_id);
     }
 }
 

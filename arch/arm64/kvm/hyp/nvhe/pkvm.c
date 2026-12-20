@@ -1183,20 +1183,24 @@ unlock_vm:
 int __pkvm_reclaim_dying_guest_page(pkvm_handle_t handle, u64 gfn, u64 nr_pages)
 {
 	struct pkvm_hyp_vm *hyp_vm;
-	int ret = -EINVAL;
+	int ret;
 
 	hyp_read_lock(&vm_table_lock);
 	hyp_vm = get_vm_by_handle(handle);
-	if (!hyp_vm || (hyp_vm->is_dying != PROTECTED_VM_DEAD))
-		goto unlock;
+	if (hyp_vm && hyp_vm->is_dying == PROTECTED_VM_DEAD)
+		hyp_refcount_inc(hyp_vm->refcount);
+	else
+		hyp_vm = NULL;
+	hyp_read_unlock(&vm_table_lock);
+
+	if (!hyp_vm)
+		return -EINVAL;
 
 	ret = __pkvm_host_reclaim_page_guest(gfn, nr_pages, hyp_vm);
-	if (ret)
-		goto unlock;
+	if (!ret)
+		drain_hyp_pool(&hyp_vm->pool, &hyp_vm->host_kvm->arch.pkvm.stage2_teardown_mc);
 
-	drain_hyp_pool(&hyp_vm->pool, &hyp_vm->host_kvm->arch.pkvm.stage2_teardown_mc);
-unlock:
-	hyp_read_unlock(&vm_table_lock);
+	put_pkvm_hyp_vm(hyp_vm);
 
 	return ret;
 }
@@ -1206,7 +1210,7 @@ static struct pkvm_hyp_vm *get_pkvm_unref_hyp_vm_locked(pkvm_handle_t handle)
 	struct pkvm_hyp_vm *hyp_vm;
 
 	hyp_vm = get_vm_by_handle(handle);
-	if (!hyp_vm || hyp_refcount_get(hyp_vm->refcount))
+	if (!hyp_vm || hyp_refcount_get_acquire(hyp_vm->refcount))
 		return NULL;
 
 	return hyp_vm;
@@ -2176,7 +2180,7 @@ bool kvm_handle_pvm_smc64(struct kvm_vcpu *vcpu, u64 *exit_code)
 	struct pkvm_hyp_vm *vm;
 	struct pkvm_hyp_vcpu *hyp_vcpu;
 	struct arm_smccc_1_2_regs regs;
-	struct arm_smccc_1_2_regs res;
+	struct arm_smccc_1_2_regs res = {};
 	DECLARE_REG(u64, func_id, ctxt, 0);
 	int ret;
 

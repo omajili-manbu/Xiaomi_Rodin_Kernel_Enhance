@@ -34,6 +34,7 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/personality.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -526,6 +527,22 @@ TEST_F(wrapfd_tests, wrap)
 	close(wrapfd);
 }
 
+TEST_F(wrapfd_tests, wrap_cow_mappings)
+{
+	int wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_READ | PROT_WRITE);
+
+	ASSERT_GE(wrapfd, 0);
+
+	/* Ensure that the driver rejects any COW mappings. */
+	ASSERT_EQ(mmap(NULL, self->size, PROT_READ | PROT_WRITE, MAP_PRIVATE, wrapfd, 0),
+		  MAP_FAILED);
+	ASSERT_EQ(errno, EINVAL);
+	ASSERT_EQ(mmap(NULL, self->size, PROT_READ, MAP_PRIVATE, wrapfd, 0), MAP_FAILED);
+	ASSERT_EQ(errno, EINVAL);
+
+	close(wrapfd);
+}
+
 TEST_F(wrapfd_tests, wrap_rdonly_file)
 {
 	int wrapfd;
@@ -972,36 +989,123 @@ TEST_F(wrapfd_tests, wrap_rdwr)
 	close(wrapfd);
 }
 
+static int get_vma_prot(void *addr, int *prot)
+{
+	unsigned long target = (unsigned long)addr;
+	unsigned long start, end;
+	char perms[5] = {};
+	char *line = NULL;
+	size_t len = 0;
+	int ret = -ENOENT;
+	FILE *fp;
+
+	fp = fopen("/proc/self/maps", "r");
+	if (!fp)
+		return -errno;
+
+	while (getline(&line, &len, fp) != -1) {
+		if (sscanf(line, "%lx-%lx %4s", &start, &end, perms) != 3)
+			continue;
+
+		if (target >= start && target < end) {
+			*prot = 0;
+			if (perms[0] == 'r')
+				*prot |= PROT_READ;
+			if (perms[1] == 'w')
+				*prot |= PROT_WRITE;
+			if (perms[2] == 'x')
+				*prot |= PROT_EXEC;
+			ret = 0;
+			break;
+		}
+	}
+
+	free(line);
+	fclose(fp);
+	return ret;
+}
+
+static const int exec_prots[] = {
+	PROT_EXEC,
+	PROT_READ | PROT_EXEC,
+	PROT_WRITE | PROT_EXEC,
+	PROT_READ | PROT_WRITE | PROT_EXEC,
+};
+
+static void __test_mprotect_noexec(struct __test_metadata *_metadata,
+				   FIXTURE_DATA(wrapfd_tests) *self,
+				   int wrapfd)
+{
+	int prot = PROT_NONE;
+	void *ptr;
+	size_t i;
+
+	ptr = mmap(NULL, self->size, PROT_READ, MAP_SHARED, wrapfd, 0);
+	ASSERT_NE(ptr, MAP_FAILED);
+
+	ASSERT_EQ(get_vma_prot(ptr, &prot), 0);
+	ASSERT_EQ(prot, PROT_READ);
+
+	/* Ensure VM_MAYEXEC is cleared so mprotect() cannot make the mapping executable. */
+	for (i = 0; i < ARRAY_SIZE(exec_prots); i++) {
+		ASSERT_EQ(mprotect(ptr, self->size, exec_prots[i]), -1);
+		ASSERT_EQ(errno, EACCES);
+	}
+
+	ASSERT_EQ(munmap(ptr, self->size), 0);
+}
+
 TEST_F(wrapfd_tests, wrap_exec)
 {
-	int wrapfd;
+	int wrapfd, orig_pers;
 	void *ptr;
+	size_t i;
 
 	/* Ensure no combination of PROT_EXEC is deemed valid. */
-	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_EXEC);
-	ASSERT_LT(wrapfd, 0);
-	ASSERT_EQ(errno, EINVAL);
-
-	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_READ | PROT_EXEC);
-	ASSERT_LT(wrapfd, 0);
-	ASSERT_EQ(errno, EINVAL);
-
-	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_WRITE | PROT_EXEC);
-	ASSERT_LT(wrapfd, 0);
-	ASSERT_EQ(errno, EINVAL);
-
-	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_READ | PROT_WRITE | PROT_EXEC);
-	ASSERT_LT(wrapfd, 0);
-	ASSERT_EQ(errno, EINVAL);
+	for (i = 0; i < ARRAY_SIZE(exec_prots); i++) {
+		wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, exec_prots[i]);
+		ASSERT_LT(wrapfd, 0);
+		ASSERT_EQ(errno, EINVAL);
+	}
 
 	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_READ | PROT_WRITE);
 	ASSERT_GE(wrapfd, 0);
 
-	/* Ensure wrapfd cannot be mapped as executable. */
+	/* Per personality(2), 0xffffffff retrieves the current personality without changing it. */
+	orig_pers = personality(0xffffffffU);
+	ASSERT_NE(orig_pers, -1);
+
+	/* Clear READ_IMPLIES_EXEC to ensure a normal personality. */
+	ASSERT_NE(personality((unsigned int)orig_pers & ~READ_IMPLIES_EXEC), -1);
+
+	/* Ensure wrapfd cannot be mapped as executable under a normal personality. */
+	for (i = 0; i < ARRAY_SIZE(exec_prots); i++) {
+		ptr = mmap(NULL, self->size, exec_prots[i], MAP_SHARED, wrapfd, 0);
+		ASSERT_EQ(ptr, MAP_FAILED);
+		ASSERT_EQ(errno, EPERM);
+	}
+
+	/* Ensure non-executable mappings cannot be upgraded via mprotect(). */
+	__test_mprotect_noexec(_metadata, self, wrapfd);
+
+	/*
+	 * Under READ_IMPLIES_EXEC, readable mappings must succeed without execute permissions
+	 * and remain non-upgradable via mprotect(), while explicit PROT_EXEC without PROT_READ
+	 * must still fail with EPERM.
+	 */
+	ASSERT_NE(personality((unsigned int)orig_pers | READ_IMPLIES_EXEC), -1);
+
 	ptr = mmap(NULL, self->size, PROT_EXEC, MAP_SHARED, wrapfd, 0);
 	ASSERT_EQ(ptr, MAP_FAILED);
 	ASSERT_EQ(errno, EPERM);
 
+	ptr = mmap(NULL, self->size, PROT_WRITE | PROT_EXEC, MAP_SHARED, wrapfd, 0);
+	ASSERT_EQ(ptr, MAP_FAILED);
+	ASSERT_EQ(errno, EPERM);
+
+	__test_mprotect_noexec(_metadata, self, wrapfd);
+
+	ASSERT_NE(personality((unsigned int)orig_pers), -1);
 	close(wrapfd);
 }
 
@@ -1358,6 +1462,68 @@ TEST_F(wrapfd_tests, rewrap_rdonly_file)
 	ASSERT_EQ(wrapfd_release_ownership(wrapfd), 0);
 
 	close(wrapfd);
+}
+
+static void __test_rewrap_fail_preserves_writability(struct __test_metadata *_metadata,
+						     FIXTURE_DATA(wrapfd_tests) *self,
+						     int orig_prot, int new_prot)
+{
+	const bool orig_writable = !!(orig_prot & PROT_WRITE);
+	struct rlimit orig_rlim, no_files;
+	int wrapfd, ret, err;
+	unsigned int state;
+	char *ptr;
+
+	wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, orig_prot);
+	ASSERT_GE(wrapfd, 0);
+	ASSERT_EQ(wrapfd_acquire_ownership(wrapfd), 0);
+
+	/*
+	 * Lower RLIMIT_NOFILE's soft limit to 0 so rewrap fails to allocate a
+	 * new fd after toggling the content's writability.
+	 */
+	ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &orig_rlim), 0);
+	no_files = orig_rlim;
+	no_files.rlim_cur = 0;
+	ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &no_files), 0);
+
+	ret = wrapfd_rewrap(wrapfd, new_prot);
+	err = errno;
+
+	ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &orig_rlim), 0);
+	ASSERT_LT(ret, 0);
+	ASSERT_EQ(err, EMFILE);
+
+	/* Ensure the wrap's original writability was preserved. */
+	ASSERT_EQ(wrapfd_get_state(wrapfd, &state), 0);
+	ASSERT_EQ(state, orig_writable ? WRAPFD_CONTENT_RDWR : WRAPFD_CONTENT_RDONLY);
+
+	if (orig_writable) {
+		ASSERT_EQ(wrapfd_load(wrapfd, self->fd, 0, 0, self->size), 0);
+		ptr = mmap(NULL, self->size, PROT_READ | PROT_WRITE, MAP_SHARED, wrapfd, 0);
+		ASSERT_NE(ptr, MAP_FAILED);
+		ASSERT_EQ(munmap(ptr, self->size), 0);
+	} else {
+		ASSERT_LT(wrapfd_load(wrapfd, self->fd, 0, 0, self->size), 0);
+		ASSERT_EQ(errno, EACCES);
+		ptr = mmap(NULL, self->size, PROT_READ | PROT_WRITE, MAP_SHARED, wrapfd, 0);
+		ASSERT_EQ(ptr, MAP_FAILED);
+		ASSERT_EQ(errno, EACCES);
+	}
+
+	ASSERT_EQ(wrapfd_release_ownership(wrapfd), 0);
+	close(wrapfd);
+}
+
+TEST_F(wrapfd_tests, rewrap_fail_preserves_writability)
+{
+	/* Rewrap failure when transitioning from RDWR to RDONLY. */
+	__test_rewrap_fail_preserves_writability(_metadata, self, PROT_READ | PROT_WRITE,
+						 PROT_READ);
+
+	/* Rewrap failure when transitioning from RDONLY to RDWR. */
+	__test_rewrap_fail_preserves_writability(_metadata, self, PROT_READ,
+						 PROT_READ | PROT_WRITE);
 }
 
 TEST_F(wrapfd_tests, repopulate)
@@ -2941,6 +3107,82 @@ TEST_F(wrapfd_tests, other_thread_of_owner_can_load_and_empty)
 	ASSERT_EQ(WRAPFD_CONTENT_EMPTY, state_of(wrapfd));
 	ASSERT_EQ(0, ret_or_errno(wrapfd_release_ownership(wrapfd)));
 	close(wrapfd);
+}
+
+#define LEADER_EXIT_WAIT_MS	5000
+
+struct owner_leader_exit_args {
+	struct __test_metadata *_metadata;
+	int wrapfd;
+	pid_t leader_tid;
+};
+
+static void *owner_leader_exit_thread(void *arg)
+{
+	struct owner_leader_exit_args *args = arg;
+	struct __test_metadata *_metadata = args->_metadata;
+	char state = 0;
+
+	/* Wait until the main thread (thread group leader) becomes a zombie ('Z'). */
+	for (int ms = 0; ms < LEADER_EXIT_WAIT_MS; ms++) {
+		state = task_state(args->leader_tid);
+		if (state == 'Z')
+			break;
+		usleep(1000);
+	}
+	EXPECT_EQ('Z', state) {
+		close(args->wrapfd);
+		worker_exit(_metadata);
+	}
+
+	EXPECT_EQ(0, ret_or_errno(wrapfd_empty(args->wrapfd))) {
+		close(args->wrapfd);
+		worker_exit(_metadata);
+	}
+	EXPECT_EQ(WRAPFD_CONTENT_EMPTY, state_of(args->wrapfd));
+	EXPECT_EQ(0, ret_or_errno(wrapfd_release_ownership(args->wrapfd)));
+	close(args->wrapfd);
+	worker_exit(_metadata);
+}
+
+/*
+ * Ownership belongs to the process, not its main thread (thread group leader): after the main
+ * thread creates a wrap, acquires ownership and exits via pthread_exit(), another thread of the
+ * process can still EMPTY the wrap, showing that ownership survives in spite of the thread group
+ * leader's death.
+ *
+ * This runs inside a forked worker so the test process itself never calls pthread_exit(), keeping
+ * test fixture teardown and ASSERT_* handling in kselftest_harness.h intact.
+ */
+TEST_F(wrapfd_tests, ownership_survives_main_thread_exit)
+{
+	static struct owner_leader_exit_args args;
+	struct worker wk;
+
+	if (!worker_start(_metadata, &wk)) {
+		pthread_t thread;
+		int wrapfd, ret;
+
+		wrapfd = wrapfd_wrap(self->dev_fd, self->dmabuf_fd, PROT_READ | PROT_WRITE);
+		EXPECT_LE(0, wrapfd)
+			worker_exit(_metadata);
+
+		EXPECT_EQ(0, ret_or_errno(wrapfd_acquire_ownership(wrapfd)))
+			worker_exit(_metadata);
+
+		args = (struct owner_leader_exit_args){
+			._metadata = _metadata,
+			.wrapfd = wrapfd,
+			.leader_tid = getpid(),
+		};
+		ret = pthread_create(&thread, NULL, owner_leader_exit_thread, &args);
+		if (ret) {
+			EXPECT_EQ(0, ret);
+			worker_exit(_metadata);
+		}
+		pthread_exit(NULL);
+	}
+	worker_join(_metadata, &wk);
 }
 
 /*

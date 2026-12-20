@@ -13,9 +13,11 @@
  * Author: Kalesh Singh <kaleshsingh@google.com>
  */
 #include <linux/ptshare.h>
+#include <linux/cred.h>
 #include <linux/file.h>
 #include <linux/mmap_lock.h>
 #include <linux/mempolicy.h>
+#include <linux/security.h>
 #include <linux/slab.h>
 #include <linux/sched/mm.h>
 #include <linux/compat.h>
@@ -42,6 +44,25 @@ static void ptshare_clear_mm_owner(struct mm_struct *mm)
 #endif
 }
 
+/*
+ * Return a referenced mem_cgroup for the shadow MM, matching the one MGLRU
+ * tracks if enabled, or NULL if memcg is disabled.
+ */
+static struct mem_cgroup *ptshare_get_shadow_memcg(struct ptshare_desc *desc)
+{
+#if defined(CONFIG_LRU_GEN_WALKS_MMU) && defined(CONFIG_MEMCG)
+	struct mem_cgroup *memcg = desc->ptshare_mm->lru_gen.memcg;
+
+	/* lru_gen_add_mm() holds a css reference until teardown. */
+	if (memcg)
+		css_get(&memcg->css);
+
+	return memcg;
+#else
+	return get_mem_cgroup_from_mm(desc->ptshare_mm);
+#endif
+}
+
 static struct ptshare_desc *ptshare_alloc_desc(void)
 {
 	struct ptshare_desc *desc;
@@ -64,7 +85,6 @@ static struct ptshare_desc *ptshare_alloc_desc(void)
 	 * shadow MM.
 	 */
 	mm_flags_set(MMF_DISABLE_THP_COMPLETELY, desc->ptshare_mm);
-	ptshare_clear_mm_owner(desc->ptshare_mm);
 
 	/*
 	 * All shadow MMs share one static lockdep class so lockdep validates
@@ -76,8 +96,12 @@ static struct ptshare_desc *ptshare_alloc_desc(void)
 
 	refcount_set(&desc->refcount, 1);
 
-	/* Pin the creator's memcg for charging faults on the shadow MM. */
-	desc->memcg = get_mem_cgroup_from_mm(current->mm);
+	/* Add the shadow MM to MGLRU under the creator's memcg (mm->owner). */
+	lru_gen_add_mm(desc->ptshare_mm);
+	desc->memcg = ptshare_get_shadow_memcg(desc);
+
+	/* MGLRU and desc->memcg now pin the memcg, so clear mm->owner. */
+	ptshare_clear_mm_owner(desc->ptshare_mm);
 
 	/* ptshare_exit() of the shadow MM frees the descriptor. */
 	rcu_assign_pointer(desc->ptshare_mm->ptshare_desc, desc);
@@ -555,6 +579,9 @@ int __ptshare_install_vma(struct mm_struct *mm, unsigned long addr,
 	if (new_desc) {
 		rcu_assign_pointer(mm->ptshare_desc, new_desc);
 		mm_flags_set(MMF_PTSHARE_CREATOR, mm);
+		refcount_set(&mm->ptshare_vmas, 1);
+	} else {
+		refcount_inc(&mm->ptshare_vmas);
 	}
 
 	/* Attach it now that its shadow VMA exists. */
@@ -630,8 +657,11 @@ void __ptshare_put_vma(struct vm_area_struct *vma)
 	struct ptshare_desc *desc = vma_ptshare_desc(vma);
 	unsigned long addr = vma->vm_start;
 	struct vm_area_struct *shadow_vma;
+	struct mm_struct *mm = vma->vm_mm;
 	bool should_remove = false;
 	unsigned long start, end;
+
+	mmap_assert_locked(mm);
 
 	if (!desc)
 		return;
@@ -640,7 +670,7 @@ void __ptshare_put_vma(struct vm_area_struct *vma)
 	shadow_vma = vma_lookup(desc->ptshare_mm, addr);
 	if (WARN_ON_ONCE(!shadow_vma)) {
 		mmap_read_unlock(desc->ptshare_mm);
-		return;
+		goto out;
 	}
 
 	start = shadow_vma->vm_start;
@@ -653,6 +683,13 @@ void __ptshare_put_vma(struct vm_area_struct *vma)
 
 	if (should_remove)
 		ptshare_remove_shadow_vma(desc, start, end);
+
+out:
+	if (refcount_dec_and_test(&mm->ptshare_vmas)) {
+		RCU_INIT_POINTER(mm->ptshare_desc, NULL);
+		mm_flags_clear(MMF_PTSHARE_CREATOR, mm);
+		ptshare_put_desc(desc);
+	}
 }
 
 /**
@@ -680,6 +717,8 @@ void __ptshare_dup_vma(struct mm_struct *mm, struct vm_area_struct *vma)
 {
 	struct ptshare_desc *desc = vma_ptshare_desc(vma);
 
+	mmap_assert_write_locked(mm);
+
 	/*
 	 * The parent's VMA holds its reference, so this can't fail. If it
 	 * does, the copy, which has no page tables yet, faults privately.
@@ -693,6 +732,9 @@ void __ptshare_dup_vma(struct mm_struct *mm, struct vm_area_struct *vma)
 	if (!mm_shares_pagetables(mm)) {
 		rcu_assign_pointer(mm->ptshare_desc, desc);
 		ptshare_get_desc(desc);
+		refcount_set(&mm->ptshare_vmas, 1);
+	} else {
+		refcount_inc(&mm->ptshare_vmas);
 	}
 }
 
@@ -1005,4 +1047,46 @@ bool __ptshare_free_pte_range(struct mmu_gather *tlb, struct ptdesc *pt,
 	mm_dec_nr_ptes(tlb->mm);
 
 	return true;
+}
+
+/*
+ * Like can_do_mincore(), reveal the state of a file mapping only to a
+ * reader that owns the file or could open it for writing.
+ */
+static bool ptshare_may_see_file_state(struct file *file)
+{
+	vfsuid_t vfsuid = i_uid_into_vfsuid(file_mnt_idmap(file),
+					    file_inode(file));
+	struct user_namespace *ns = current_user_ns();
+
+	/* inode_owner_or_capable() without auditing CAP_FOWNER */
+	if (vfsuid_eq_kuid(vfsuid, current_fsuid()) ||
+	    (vfsuid_has_mapping(ns, vfsuid) && ns_capable_noaudit(ns, CAP_FOWNER)))
+		return true;
+
+	return file_permission(file, MAY_WRITE) == 0;
+}
+
+bool __ptshare_hide_pt(struct vm_area_struct *vma, const struct cred *cred)
+{
+	const struct cred *old_cred;
+	bool hide;
+
+	/* Do not audit, since a denial only hides the shared page tables */
+	if (security_capable(cred, &init_user_ns, CAP_SYS_ADMIN,
+			     CAP_OPT_NOAUDIT) == 0 ||
+	    security_capable(cred, &init_user_ns, CAP_SYS_PTRACE,
+			     CAP_OPT_NOAUDIT) == 0)
+		return false;
+
+	/* Client VMAs are always file-backed */
+	if (WARN_ON_ONCE(!vma->vm_file))
+		return true;
+
+	/* The file permission helpers check the current credentials */
+	old_cred = override_creds(cred);
+	hide = !ptshare_may_see_file_state(vma->vm_file);
+	revert_creds(old_cred);
+
+	return hide;
 }
